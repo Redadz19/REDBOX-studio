@@ -1,26 +1,24 @@
 import json
+import mimetypes
 import threading
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
-from pathlib import Path
-import mimetypes
 
 
 class TickerServer:
-    """Local HTTP server that exposes the ticker overlay to OBS Browser Source."""
+    """Local HTTP server serving a transparent, browser-based news ticker."""
 
     def __init__(self, host="127.0.0.1", port=8765):
         self.host = host
         self.port = port
         self.state = {
             "headlines": ["Welcome to REDBOX studio"],
-            "speed": 120,
-            "direction": "rtl",
-            "logo": None,
-            "background": "#171a20",
-            "accent": "#e32636",
-            "text_color": "#ffffff",
-            "height": 76,
+            "speed": 120, "direction": "rtl", "logo": None,
+            "background": "#171a20", "accent": "#e32636",
+            "text_color": "#ffffff", "height": 76,
+            "label_text": "LATEST NEWS", "font_family": "Arial",
+            "font_size": 30, "bold": True,
         }
         self.httpd = None
         self.thread = None
@@ -94,20 +92,23 @@ class TickerServer:
             self.httpd.server_close()
             self.httpd = None
 
+
 OVERLAY_HTML = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:Arial,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+body{font-family:Arial,"Segoe UI",sans-serif}
 #bar{position:absolute;left:0;right:0;bottom:0;height:76px;background:#171a20;color:#fff;display:flex;align-items:stretch;overflow:hidden;border-top:3px solid #e32636}
-#logoBox{display:none;flex:0 0 auto;min-width:120px;max-width:220px;padding:8px 18px;align-items:center;justify-content:center;background:#101216;z-index:2}
+#logoBox{display:none;flex:0 0 auto;min-width:110px;max-width:220px;padding:7px 16px;align-items:center;justify-content:center;background:rgba(0,0,0,.16);z-index:2}
 #logo{max-width:100%;max-height:100%;object-fit:contain}
-#label{flex:0 0 auto;display:flex;align-items:center;padding:0 22px;background:#e32636;font-weight:800;letter-spacing:.7px;z-index:2;white-space:nowrap}
+#label{flex:0 0 auto;display:flex;align-items:center;padding:0 22px;background:#e32636;color:#fff;font-weight:800;letter-spacing:.5px;z-index:2;white-space:nowrap}
 #viewport{position:relative;flex:1;overflow:hidden;display:flex;align-items:center}
-#track{position:absolute;white-space:nowrap;display:inline-flex;align-items:center;gap:56px;font-size:30px;font-weight:600;will-change:transform}
-.item{direction:auto}.dot{color:#ff5965;padding:0 5px}
+#track{position:absolute;white-space:nowrap;display:inline-flex;align-items:center;gap:48px;will-change:transform}
+.item{unicode-bidi:plaintext}.dot{color:#ff5965;padding:0 5px}
 @keyframes toLeft{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
 @keyframes toRight{from{transform:translateX(-100%)}to{transform:translateX(100vw)}}
 </style>
@@ -117,19 +118,34 @@ OVERLAY_HTML = r"""<!doctype html>
 <script>
 let lastSignature="";
 function render(s){
- const bar=document.getElementById('bar'), track=document.getElementById('track'), logoBox=document.getElementById('logoBox'), logo=document.getElementById('logo');
- bar.style.height=(s.height||76)+'px';bar.style.background=s.background||'#171a20';bar.style.color=s.text_color||'#fff';bar.style.borderTopColor=s.accent||'#e32636';
- document.getElementById('label').style.background=s.accent||'#e32636';
- if(s.logo){logoBox.style.display='flex';logo.src='/logo?ts='+Date.now()}else{logoBox.style.display='none';logo.removeAttribute('src')}
+ const bar=document.getElementById('bar'),track=document.getElementById('track');
+ const logoBox=document.getElementById('logoBox'),logo=document.getElementById('logo');
+ const label=document.getElementById('label');
+ bar.style.height=(s.height||76)+'px';
+ bar.style.background=s.background||'#171a20';
+ bar.style.color=s.text_color||'#fff';
+ bar.style.borderTopColor=s.accent||'#e32636';
+ label.style.background=s.accent||'#e32636';
+ label.style.color=s.text_color||'#fff';
+ label.textContent=s.label_text||'';
+ label.style.display=s.label_text?'flex':'none';
+ label.style.fontFamily=s.font_family||'Arial';
+ label.style.fontSize=Math.max(12,Math.round((s.font_size||30)*.62))+'px';
+ if(s.logo){logoBox.style.display='flex';const wanted='/logo?v='+encodeURIComponent(s.logo);if(logo.dataset.path!==wanted){logo.src=wanted;logo.dataset.path=wanted}}
+ else{logoBox.style.display='none';logo.removeAttribute('src');logo.dataset.path=''}
  const headlines=(s.headlines||[]).filter(Boolean);
- const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color]);
+ const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold]);
  if(signature===lastSignature)return;lastSignature=signature;
  track.innerHTML='';
  const source=headlines.length?headlines:['Add headlines in REDBOX studio'];
- for(let repeat=0;repeat<3;repeat++) source.forEach((t,i)=>{
+ for(let repeat=0;repeat<4;repeat++)source.forEach(t=>{
    const span=document.createElement('span');span.className='item';span.textContent=t;span.dir='auto';track.appendChild(span);
    const sep=document.createElement('span');sep.className='dot';sep.textContent='◆';track.appendChild(sep);
  });
+ track.style.fontFamily=s.font_family||'Arial';
+ track.style.fontSize=(s.font_size||30)+'px';
+ track.style.fontWeight=s.bold?'700':'400';
+ track.style.color=s.text_color||'#fff';
  track.style.animation='none';void track.offsetWidth;
  const speed=Math.max(20,Number(s.speed)||120);
  track.style.animation=(s.direction==='ltr'?'toRight':'toLeft')+' '+Math.max(8,track.scrollWidth/speed)+'s linear infinite';
