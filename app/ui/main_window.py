@@ -1,7 +1,10 @@
+import base64
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QListWidget, QListWidgetItem, QFrame, QLineEdit, QMessageBox, QSplitter
+    QListWidget, QListWidgetItem, QFrame, QLineEdit, QMessageBox, QSplitter,
+    QInputDialog, QFileDialog, QComboBox, QSlider, QScrollArea
 )
 from app.obs.engine import ObsController
 
@@ -10,13 +13,14 @@ QWidget { background:#15171b; color:#e8e9ec; font-family:Segoe UI; font-size:10p
 QFrame#panel { background:#202329; border:1px solid #30343c; border-radius:8px; }
 QLabel#brand { color:#ff3434; font-size:20pt; font-weight:800; letter-spacing:2px; }
 QLabel#muted { color:#9ba1ac; }
-QPushButton { background:#303640; border:0; border-radius:5px; padding:9px 14px; }
+QPushButton { background:#303640; border:0; border-radius:5px; padding:8px 11px; }
 QPushButton:hover { background:#414956; }
 QPushButton:disabled { color:#68707c; background:#252930; }
 QPushButton#primary { background:#d92732; font-weight:700; }
-QPushButton#primary:hover { background:#f03945; }
-QLineEdit, QListWidget { background:#111317; border:1px solid #363b44; border-radius:5px; padding:7px; }
+QLineEdit, QListWidget, QComboBox { background:#111317; border:1px solid #363b44; border-radius:5px; padding:6px; }
 QListWidget::item:selected { background:#713039; }
+QSlider::groove:horizontal { height:5px; background:#3b414b; }
+QSlider::handle:horizontal { background:#e43b46; width:12px; margin:-5px 0; border-radius:6px; }
 """
 
 
@@ -24,25 +28,26 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("REDBOX studio")
-        self.resize(1440, 850)
-        self.setMinimumSize(1050, 680)
+        self.resize(1500, 900)
+        self.setMinimumSize(1120, 720)
         self.obs = ObsController()
         self.current_scene = None
+        self.audio_controls = {}
         self.setStyleSheet(STYLE)
 
         root = QWidget()
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(18, 16, 18, 16)
-        outer.setSpacing(12)
+        outer.setContentsMargins(16, 14, 16, 14)
+        outer.setSpacing(9)
 
         header = QHBoxLayout()
         brand = QLabel("REDBOX")
         brand.setObjectName("brand")
-        subtitle = QLabel("STUDIO  /  BROADCAST CONTROL")
-        subtitle.setObjectName("muted")
+        sub = QLabel("STUDIO  /  LIVE PRODUCTION")
+        sub.setObjectName("muted")
         header.addWidget(brand)
-        header.addWidget(subtitle)
+        header.addWidget(sub)
         header.addStretch()
         self.status = QLabel("● DISCONNECTED")
         self.status.setStyleSheet("color:#ff5555;font-weight:700")
@@ -51,47 +56,62 @@ class MainWindow(QMainWindow):
 
         connectbar = QHBoxLayout()
         self.host = QLineEdit("127.0.0.1")
-        self.host.setPlaceholderText("OBS host")
         self.port = QLineEdit("4455")
-        self.port.setMaximumWidth(85)
+        self.port.setMaximumWidth(75)
         self.password = QLineEdit()
-        self.password.setPlaceholderText("WebSocket password")
+        self.password.setPlaceholderText("OBS WebSocket password")
         self.password.setEchoMode(QLineEdit.Password)
         self.connect_btn = QPushButton("CONNECT TO OBS")
         self.connect_btn.setObjectName("primary")
         self.connect_btn.clicked.connect(self.connect_obs)
-        connectbar.addWidget(QLabel("HOST"))
-        connectbar.addWidget(self.host)
-        connectbar.addWidget(QLabel("PORT"))
-        connectbar.addWidget(self.port)
-        connectbar.addWidget(self.password)
+        for label, widget in (("HOST", self.host), ("PORT", self.port), ("PASSWORD", self.password)):
+            connectbar.addWidget(QLabel(label))
+            connectbar.addWidget(widget)
         connectbar.addWidget(self.connect_btn)
         outer.addLayout(connectbar)
 
-        split = QSplitter(Qt.Horizontal)
+        tools = QHBoxLayout()
+        for caption, callback in (
+            ("+ CAMERA", self.add_camera),
+            ("+ SCREEN", self.add_screen),
+            ("+ VIDEO", self.add_video),
+            ("+ TITLE", self.add_title),
+            ("+ LOGO", self.add_logo),
+        ):
+            btn = QPushButton(caption)
+            btn.clicked.connect(callback)
+            tools.addWidget(btn)
+            setattr(self, "tool_" + caption[2:].lower(), btn)
+        tools.addStretch()
+        tools.addWidget(QLabel("TRANSITION"))
+        self.transition = QComboBox()
+        self.transition.setMinimumWidth(150)
+        self.transition.currentTextChanged.connect(self.change_transition)
+        tools.addWidget(self.transition)
+        outer.addLayout(tools)
 
+        split = QSplitter(Qt.Horizontal)
         scenes_panel = self.panel("SCENES")
-        scenes_layout = scenes_panel.layout()
+        sl = scenes_panel.layout()
         self.scenes = QListWidget()
         self.scenes.currentTextChanged.connect(self.on_scene_selected)
-        scenes_layout.addWidget(self.scenes)
+        sl.addWidget(self.scenes, 1)
         refresh = QPushButton("REFRESH SCENES")
         refresh.clicked.connect(self.refresh_scenes)
-        scenes_layout.addWidget(refresh)
+        sl.addWidget(refresh)
         split.addWidget(scenes_panel)
 
-        center = self.panel("PROGRAM OUTPUT")
-        center_layout = center.layout()
-        self.preview = QLabel(
-            "OBS PROGRAM OUTPUT\n\nConnect to OBS to control your live production."
-        )
+        center = self.panel("PROGRAM PREVIEW")
+        cl = center.layout()
+        self.preview = QLabel("Connect to OBS to display the program output")
         self.preview.setAlignment(Qt.AlignCenter)
-        self.preview.setMinimumSize(420, 330)
-        self.preview.setStyleSheet(
-            "background:#090a0d;border:1px solid #343943;border-radius:6px;"
-            "color:#89919e;font-size:14pt"
-        )
-        center_layout.addWidget(self.preview, 1)
+        self.preview.setMinimumSize(500, 350)
+        self.preview.setStyleSheet("background:#08090c;border:1px solid #343943;color:#89919e")
+        cl.addWidget(self.preview, 1)
+        self.preview_note = QLabel("Preview refreshes from OBS screenshots; it is not a native embedded video surface.")
+        self.preview_note.setObjectName("muted")
+        self.preview_note.setWordWrap(True)
+        cl.addWidget(self.preview_note)
         actions = QHBoxLayout()
         self.stream_btn = QPushButton("START STREAM")
         self.stream_btn.setObjectName("primary")
@@ -100,35 +120,41 @@ class MainWindow(QMainWindow):
         self.record_btn.clicked.connect(self.toggle_record)
         actions.addWidget(self.stream_btn)
         actions.addWidget(self.record_btn)
-        center_layout.addLayout(actions)
+        cl.addLayout(actions)
         split.addWidget(center)
 
-        production = self.panel("SCENE ITEMS")
-        production_layout = production.layout()
-        self.scene_label = QLabel("No scene selected")
-        self.scene_label.setObjectName("muted")
-        production_layout.addWidget(self.scene_label)
+        right = self.panel("SCENE & AUDIO")
+        rl = right.layout()
+        rl.addWidget(QLabel("Scene sources"))
         self.items = QListWidget()
-        production_layout.addWidget(self.items, 1)
-        self.remove_item_btn = QPushButton("REMOVE SELECTED ITEM")
+        rl.addWidget(self.items, 1)
+        self.remove_item_btn = QPushButton("REMOVE SELECTED SOURCE")
         self.remove_item_btn.clicked.connect(self.remove_selected_item)
-        production_layout.addWidget(self.remove_item_btn)
-        self.info = QLabel("Engine: OBS Studio\nControl: WebSocket v5\nOutput: Not connected")
+        rl.addWidget(self.remove_item_btn)
+        rl.addWidget(QLabel("Audio mixer"))
+        self.audio_area = QScrollArea()
+        self.audio_area.setWidgetResizable(True)
+        self.audio_area.setMinimumHeight(170)
+        self.audio_host = QWidget()
+        self.audio_layout = QVBoxLayout(self.audio_host)
+        self.audio_layout.setContentsMargins(2, 2, 2, 2)
+        self.audio_area.setWidget(self.audio_host)
+        rl.addWidget(self.audio_area)
+        self.info = QLabel("OBS WebSocket v5  •  Not connected")
         self.info.setObjectName("muted")
         self.info.setWordWrap(True)
-        production_layout.addWidget(self.info)
-        split.addWidget(production)
-        split.setSizes([230, 760, 280])
+        rl.addWidget(self.info)
+        split.addWidget(right)
+        split.setSizes([210, 760, 340])
         outer.addWidget(split, 1)
-
-        footer = QLabel("REDBOX studio  •  OBS ENGINE CONTROL  •  EARLY DEVELOPMENT")
-        footer.setObjectName("muted")
-        outer.addWidget(footer)
 
         self.set_connected_controls(False)
         self.status_timer = QTimer(self)
         self.status_timer.setInterval(2000)
         self.status_timer.timeout.connect(self.refresh_output_status)
+        self.preview_timer = QTimer(self)
+        self.preview_timer.setInterval(1200)
+        self.preview_timer.timeout.connect(self.refresh_preview)
 
     def panel(self, title):
         frame = QFrame()
@@ -140,11 +166,12 @@ class MainWindow(QMainWindow):
         return frame
 
     def set_connected_controls(self, connected):
-        for widget in (
-            self.scenes, self.stream_btn, self.record_btn,
-            self.remove_item_btn
-        ):
-            widget.setEnabled(connected)
+        for name in ("scenes", "stream_btn", "record_btn", "remove_item_btn",
+                     "tool_camera", "tool_screen", "tool_video", "tool_title", "tool_logo",
+                     "transition"):
+            widget = getattr(self, name, None)
+            if widget:
+                widget.setEnabled(connected)
         self.connect_btn.setText("RECONNECT TO OBS" if connected else "CONNECT TO OBS")
 
     def connect_obs(self):
@@ -155,33 +182,33 @@ class MainWindow(QMainWindow):
             self.obs.connect(self.host.text().strip(), port, self.password.text())
             self.status.setText("● CONNECTED")
             self.status.setStyleSheet("color:#51d18a;font-weight:700")
-            self.info.setText("Engine: OBS Studio\nControl: WebSocket v5\nOutput: Connected")
+            self.info.setText("OBS connected  •  WebSocket v5")
             self.set_connected_controls(True)
             self.refresh_scenes()
+            self.refresh_transitions()
+            self.refresh_audio()
             self.refresh_output_status()
             self.status_timer.start()
+            self.preview_timer.start()
         except Exception as exc:
-            self.status.setText("● CONNECTION ERROR")
-            self.status.setStyleSheet("color:#ff5555;font-weight:700")
             QMessageBox.critical(self, "OBS connection failed", str(exc))
 
     def refresh_scenes(self):
         try:
-            selected = self.scenes.currentItem().text() if self.scenes.currentItem() else None
             names = self.obs.get_scenes()
+            current = self.obs.get_current_scene()
             self.scenes.blockSignals(True)
             self.scenes.clear()
             self.scenes.addItems(names)
-            target = selected if selected in names else self.obs.get_current_scene()
-            matches = self.scenes.findItems(target, Qt.MatchExactly) if target else []
-            if matches:
-                self.scenes.setCurrentItem(matches[0])
+            found = self.scenes.findItems(current, Qt.MatchExactly)
+            if found:
+                self.scenes.setCurrentItem(found[0])
             self.scenes.blockSignals(False)
-            if target:
-                self.load_scene_items(target)
+            if current:
+                self.load_scene_items(current)
         except Exception as exc:
             self.scenes.blockSignals(False)
-            QMessageBox.warning(self, "Unable to load scenes", str(exc))
+            QMessageBox.warning(self, "Scenes", str(exc))
 
     def on_scene_selected(self, name):
         if not name or not self.obs.connected:
@@ -190,38 +217,140 @@ class MainWindow(QMainWindow):
             self.obs.set_scene(name)
             self.load_scene_items(name)
         except Exception as exc:
-            QMessageBox.warning(self, "Scene switch failed", str(exc))
+            QMessageBox.warning(self, "Scene switch", str(exc))
 
-    def load_scene_items(self, scene_name):
-        self.current_scene = scene_name
-        self.scene_label.setText("Scene: " + scene_name)
+    def load_scene_items(self, scene):
+        self.current_scene = scene
         self.items.clear()
-        for entry in self.obs.get_scene_items(scene_name):
-            source_name = entry.get("sourceName", "Unknown source")
-            source_type = entry.get("inputKind") or entry.get("sourceType") or "Scene item"
-            item_id = entry.get("sceneItemId")
-            item = QListWidgetItem(f"{source_name}  [{source_type}]")
-            item.setData(Qt.UserRole, item_id)
-            self.items.addItem(item)
+        for entry in self.obs.get_scene_items(scene):
+            name = entry.get("sourceName", "Unknown")
+            kind = entry.get("inputKind") or entry.get("sourceType") or "Scene item"
+            row = QListWidgetItem(f"{name}  [{kind}]")
+            row.setData(Qt.UserRole, entry.get("sceneItemId"))
+            self.items.addItem(row)
 
-    def remove_selected_item(self):
-        item = self.items.currentItem()
-        if item is None or self.current_scene is None:
+    def add_source(self, label, kind, settings):
+        if not self.current_scene:
+            QMessageBox.information(self, "Select a scene", "Select a scene before adding a source.")
             return
-        item_id = item.data(Qt.UserRole)
-        if item_id is None:
-            return
-        answer = QMessageBox.question(
-            self, "Remove scene item",
-            f"Remove '{item.text()}' from scene '{self.current_scene}'?"
-        )
-        if answer != QMessageBox.Yes:
+        name, ok = QInputDialog.getText(self, "Add " + label, "Source name:")
+        if not ok or not name.strip():
             return
         try:
-            self.obs.remove_scene_item(self.current_scene, int(item_id))
+            self.obs.add_input(self.current_scene, name.strip(), kind, settings)
             self.load_scene_items(self.current_scene)
         except Exception as exc:
-            QMessageBox.warning(self, "Unable to remove item", str(exc))
+            QMessageBox.warning(self, "Add source failed", str(exc))
+
+    def add_camera(self):
+        device, ok = QInputDialog.getText(self, "Camera source", "DirectShow device name (as shown in OBS):")
+        if ok and device.strip():
+            self.add_source("Camera", "dshow_input", {"video_device_id": device.strip()})
+
+    def add_screen(self):
+        self.add_source("Display capture", "monitor_capture", {})
+
+    def add_video(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select video", "", "Video files (*.mp4 *.mov *.mkv *.avi);;All files (*.*)")
+        if path:
+            self.add_source("Video", "ffmpeg_source", {"local_file": path, "is_local_file": True, "looping": True, "restart_on_activate": True})
+
+    def add_title(self):
+        title, ok = QInputDialog.getText(self, "Title overlay", "Text to display:")
+        if ok and title.strip():
+            self.add_source("Title", "text_gdiplus_v2", {
+                "text": title.strip(), "font": {"face": "Arial", "size": 42, "style": "Bold"},
+                "color": 4294967295, "bk_color": 0, "outline": True,
+                "outline_color": 4278190080, "outline_size": 2
+            })
+
+    def add_logo(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select logo", "", "Images (*.png *.jpg *.jpeg *.bmp);;All files (*.*)")
+        if path:
+            self.add_source("Logo", "image_source", {"file": path})
+
+    def remove_selected_item(self):
+        row = self.items.currentItem()
+        if row is None or row.data(Qt.UserRole) is None:
+            return
+        if QMessageBox.question(self, "Remove source", "Remove selected source from this scene?") != QMessageBox.Yes:
+            return
+        try:
+            self.obs.remove_scene_item(self.current_scene, int(row.data(Qt.UserRole)))
+            self.load_scene_items(self.current_scene)
+        except Exception as exc:
+            QMessageBox.warning(self, "Remove source failed", str(exc))
+
+    def refresh_transitions(self):
+        self.transition.blockSignals(True)
+        self.transition.clear()
+        for item in self.obs.get_transitions():
+            self.transition.addItem(item.get("transitionName", ""))
+        self.transition.blockSignals(False)
+
+    def change_transition(self, name):
+        if name and self.obs.connected:
+            try:
+                self.obs.set_transition(name)
+            except Exception as exc:
+                QMessageBox.warning(self, "Transition", str(exc))
+
+    def refresh_audio(self):
+        while self.audio_layout.count():
+            child = self.audio_layout.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
+        self.audio_controls.clear()
+        for source in self.obs.get_inputs():
+            kind = source.get("inputKind", "")
+            if not any(token in kind for token in ("audio", "wasapi", "pulse", "coreaudio")):
+                continue
+            name = source.get("inputName", "")
+            line = QHBoxLayout()
+            mute = QPushButton("MUTE")
+            slider = QSlider(Qt.Horizontal)
+            slider.setRange(0, 150)
+            slider.setValue(100)
+            mute.clicked.connect(lambda checked=False, n=name, b=mute: self.toggle_mute(n, b))
+            slider.valueChanged.connect(lambda value, n=name: self.set_volume(n, value))
+            line.addWidget(QLabel(name))
+            line.addWidget(mute)
+            line.addWidget(slider, 1)
+            self.audio_layout.addLayout(line)
+            self.audio_controls[name] = (mute, slider)
+
+    def toggle_mute(self, name, button):
+        try:
+            muted = not self.obs.get_input_mute(name).input_muted
+            self.obs.set_input_mute(name, muted)
+            button.setText("UNMUTE" if muted else "MUTE")
+        except Exception as exc:
+            QMessageBox.warning(self, "Audio mute", str(exc))
+
+    def set_volume(self, name, value):
+        try:
+            self.obs.set_input_volume(name, value / 100.0)
+        except Exception as exc:
+            self.status.setToolTip(str(exc))
+
+    def refresh_preview(self):
+        if not self.current_scene or not self.obs.connected:
+            return
+        try:
+            encoded = self.obs.get_screenshot(self.current_scene, 960)
+            raw = encoded.split(",", 1)[1] if "," in encoded else encoded
+            pixmap = QPixmap()
+            if pixmap.loadFromData(base64.b64decode(raw)):
+                self.preview.setPixmap(pixmap.scaled(
+                    self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
+                ))
+        except Exception as exc:
+            self.preview.setToolTip("Preview unavailable: " + str(exc))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.obs.connected:
+            self.refresh_preview()
 
     def refresh_output_status(self):
         if not self.obs.connected:
@@ -232,6 +361,7 @@ class MainWindow(QMainWindow):
             self.record_btn.setText("STOP RECORDING" if state["recording"] else "START RECORDING")
         except Exception as exc:
             self.status_timer.stop()
+            self.preview_timer.stop()
             self.obs.disconnect()
             self.set_connected_controls(False)
             self.status.setText("● DISCONNECTED")
@@ -244,7 +374,7 @@ class MainWindow(QMainWindow):
             self.obs.stop_stream() if state else self.obs.start_stream()
             self.refresh_output_status()
         except Exception as exc:
-            QMessageBox.warning(self, "Streaming control failed", str(exc))
+            QMessageBox.warning(self, "Streaming", str(exc))
 
     def toggle_record(self):
         try:
@@ -252,4 +382,4 @@ class MainWindow(QMainWindow):
             self.obs.stop_record() if state else self.obs.start_record()
             self.refresh_output_status()
         except Exception as exc:
-            QMessageBox.warning(self, "Recording control failed", str(exc))
+            QMessageBox.warning(self, "Recording", str(exc))
