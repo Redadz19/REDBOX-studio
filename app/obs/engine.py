@@ -12,8 +12,8 @@ class ObsController:
         return self.client is not None
 
     def connect(self, host, port, password):
-        client = obs.ReqClient(host=host, port=port, password=password, timeout=5)
-        client.get_version()  # Verify the endpoint before replacing the active client.
+        client = obs.ReqClient(host=host, port=port, password=password, timeout=8)
+        client.get_version()
         self.client = client
 
     def disconnect(self):
@@ -25,30 +25,50 @@ class ObsController:
         return self.client
 
     def get_scenes(self):
-        response = self._require().get_scene_list()
-        return [scene["sceneName"] for scene in response.scenes]
+        return [s["sceneName"] for s in self._require().get_scene_list().scenes]
 
     def get_current_scene(self):
-        response = self._require().get_scene_list()
-        return response.current_program_scene_name
+        return self._require().get_scene_list().current_program_scene_name
 
     def set_scene(self, name):
         self._require().set_current_program_scene(name)
 
     def get_scene_items(self, scene_name):
-        response = self._require().get_scene_item_list(scene_name)
-        return response.scene_items
+        return self._require().get_scene_item_list(scene_name).scene_items
 
     def remove_scene_item(self, scene_name, item_id):
         self._require().remove_scene_item(scene_name, item_id)
 
+    def add_input(self, scene_name, name, kind, settings):
+        return self._require().create_input(
+            scene_name, name, kind, settings, scene_item_enabled=True
+        )
+
+    def get_inputs(self):
+        return self._require().get_input_list().inputs
+
+    def set_input_mute(self, name, muted):
+        self._require().set_input_mute(name, muted)
+
+    def set_input_volume(self, name, multiplier):
+        self._require().set_input_volume(name, multiplier)
+
+    def get_screenshot(self, source_name, width=960):
+        return self._require().get_source_screenshot(
+            source_name, image_format="png", image_width=width
+        ).image_data
+
+    def get_transitions(self):
+        return self._require().get_scene_transition_list().transitions
+
+    def set_transition(self, name):
+        self._require().set_current_scene_transition(name)
+
     def get_output_status(self):
         client = self._require()
-        stream = client.get_stream_status()
-        record = client.get_record_status()
         return {
-            "streaming": bool(stream.output_active),
-            "recording": bool(record.output_active),
+            "streaming": bool(client.get_stream_status().output_active),
+            "recording": bool(client.get_record_status().output_active),
         }
 
     def start_stream(self):
