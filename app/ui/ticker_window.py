@@ -213,7 +213,7 @@ class TickerWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "Select channel logo", "", "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
         if path:
             self.logo_path = path
-            self.logo_label.setText(path.split("/")[-1].split("\\\\")[-1])
+            self.logo_label.setText(path.rsplit("/", 1)[-1].rsplit(chr(92), 1)[-1])
             self.publish_state()
 
     def clear_logo(self):
