@@ -1,8 +1,10 @@
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QLineEdit, QMessageBox, QInputDialog, QFileDialog,
-    QSlider, QComboBox, QSpinBox, QGroupBox
+    QSlider, QComboBox, QSpinBox, QGroupBox, QColorDialog,
+    QFontComboBox, QCheckBox, QFormLayout
 )
 from app.obs.engine import ObsController
 from app.ticker.server import TickerServer
@@ -12,10 +14,11 @@ STYLE = """
 QWidget{background:#15171b;color:#e8e9ec;font-family:Segoe UI;font-size:10pt}
 QGroupBox{border:1px solid #343943;border-radius:8px;margin-top:12px;padding:12px;font-weight:700;color:#f05a65}
 QGroupBox::title{subcontrol-origin:margin;left:12px;padding:0 5px}
-QLineEdit,QListWidget,QComboBox,QSpinBox{background:#101216;border:1px solid #363b44;border-radius:5px;padding:7px}
-QPushButton{background:#303640;border:0;border-radius:5px;padding:9px 13px}
+QLineEdit,QListWidget,QComboBox,QSpinBox,QFontComboBox{background:#101216;border:1px solid #363b44;border-radius:5px;padding:7px}
+QPushButton{background:#303640;border:0;border-radius:5px;padding:8px 11px}
 QPushButton:hover{background:#414956}
 QPushButton#primary{background:#d92732;font-weight:800}
+QPushButton#colorButton{min-width:76px;font-weight:700}
 QLabel#brand{color:#ff454f;font-size:23pt;font-weight:900;letter-spacing:2px}
 QLabel#muted{color:#9ba1ac}
 QSlider::groove:horizontal{height:5px;background:#3b414b}
@@ -23,28 +26,38 @@ QSlider::handle:horizontal{background:#e43b46;width:14px;margin:-5px 0;border-ra
 """
 
 
+PRESETS = {
+    "Breaking News": {"background": "#171a20", "accent": "#e32636", "text_color": "#ffffff", "label_text": "BREAKING NEWS"},
+    "General News": {"background": "#142b45", "accent": "#1688d4", "text_color": "#ffffff", "label_text": "LATEST NEWS"},
+    "Sports": {"background": "#142c22", "accent": "#20a66b", "text_color": "#ffffff", "label_text": "SPORTS"},
+    "Business": {"background": "#25233b", "accent": "#a58bdb", "text_color": "#ffffff", "label_text": "BUSINESS"},
+    "Minimal": {"background": "#f1f2f4", "accent": "#252a32", "text_color": "#171a20", "label_text": "NEWS"},
+}
+
+
 class TickerWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("REDBOX studio — News Ticker")
-        self.resize(1120, 760)
-        self.setMinimumSize(900, 650)
+        self.setWindowTitle("REDBOX studio — News Ticker Designer")
+        self.resize(1260, 900)
+        self.setMinimumSize(1050, 760)
         self.obs = ObsController()
         self.server = TickerServer()
         self.server.start()
         self.logo_path = None
+        self.colors = {"background": "#171a20", "accent": "#e32636", "text_color": "#ffffff"}
         self.setStyleSheet(STYLE)
 
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
         layout.setContentsMargins(22, 18, 22, 18)
-        layout.setSpacing(14)
+        layout.setSpacing(12)
 
         header = QHBoxLayout()
         brand = QLabel("REDBOX")
         brand.setObjectName("brand")
-        subtitle = QLabel("NEWS TICKER  /  LOWER THIRD")
+        subtitle = QLabel("NEWS TICKER DESIGNER  /  LOWER THIRD")
         subtitle.setObjectName("muted")
         header.addWidget(brand)
         header.addWidget(subtitle)
@@ -77,30 +90,50 @@ class TickerWindow(QMainWindow):
         self.headlines.addItem("Welcome to REDBOX studio")
         hl.addWidget(self.headlines, 1)
         add_row = QHBoxLayout()
-        add_btn = QPushButton("+ ADD")
-        edit_btn = QPushButton("EDIT")
-        remove_btn = QPushButton("DELETE")
-        up_btn = QPushButton("MOVE UP")
-        down_btn = QPushButton("MOVE DOWN")
-        add_btn.clicked.connect(self.add_headline)
-        edit_btn.clicked.connect(self.edit_headline)
-        remove_btn.clicked.connect(self.remove_headline)
-        up_btn.clicked.connect(lambda: self.move_headline(-1))
-        down_btn.clicked.connect(lambda: self.move_headline(1))
-        for b in (add_btn, edit_btn, remove_btn, up_btn, down_btn):
-            add_row.addWidget(b)
+        for label, callback in (
+            ("+ ADD", self.add_headline), ("EDIT", self.edit_headline),
+            ("DELETE", self.remove_headline), ("MOVE UP", lambda: self.move_headline(-1)),
+            ("MOVE DOWN", lambda: self.move_headline(1))
+        ):
+            button = QPushButton(label)
+            button.clicked.connect(callback)
+            add_row.addWidget(button)
         hl.addLayout(add_row)
         body.addWidget(headlines_box, 3)
 
-        settings = QGroupBox("TICKER SETTINGS")
-        sl = QVBoxLayout(settings)
-        sl.addWidget(QLabel("Scroll direction"))
+        design_box = QGroupBox("VISUAL DESIGN")
+        design = QVBoxLayout(design_box)
+        form = QFormLayout()
+        self.preset = QComboBox()
+        self.preset.addItems(PRESETS.keys())
+        self.preset.currentTextChanged.connect(self.apply_preset)
+        form.addRow("Design template", self.preset)
+
+        self.label_text = QLineEdit("LATEST NEWS")
+        self.label_text.textChanged.connect(self.publish_state)
+        form.addRow("Ticker label", self.label_text)
+
+        self.font_family = QFontComboBox()
+        self.font_family.currentFontChanged.connect(self.publish_state)
+        form.addRow("Text font", self.font_family)
+
+        self.font_size = QSpinBox()
+        self.font_size.setRange(14, 64)
+        self.font_size.setValue(30)
+        self.font_size.valueChanged.connect(self.publish_state)
+        form.addRow("Font size (px)", self.font_size)
+
+        self.bold_text = QCheckBox("Bold headline text")
+        self.bold_text.setChecked(True)
+        self.bold_text.toggled.connect(self.publish_state)
+        form.addRow("Font weight", self.bold_text)
+
         self.direction = QComboBox()
         self.direction.addItem("Right to left (Arabic)", "rtl")
         self.direction.addItem("Left to right", "ltr")
         self.direction.currentIndexChanged.connect(self.publish_state)
-        sl.addWidget(self.direction)
-        sl.addWidget(QLabel("Scroll speed"))
+        form.addRow("Scroll direction", self.direction)
+
         speed_row = QHBoxLayout()
         self.speed = QSlider(Qt.Horizontal)
         self.speed.setRange(40, 500)
@@ -109,39 +142,53 @@ class TickerWindow(QMainWindow):
         self.speed_label = QLabel("120 px/s")
         speed_row.addWidget(self.speed, 1)
         speed_row.addWidget(self.speed_label)
-        sl.addLayout(speed_row)
-        sl.addWidget(QLabel("Ticker height"))
+        form.addRow("Scroll speed", speed_row)
+
         self.height = QSpinBox()
         self.height.setRange(48, 180)
         self.height.setValue(76)
         self.height.valueChanged.connect(self.publish_state)
-        sl.addWidget(self.height)
+        form.addRow("Ticker height (px)", self.height)
+        design.addLayout(form)
 
-        self.logo_label = QLabel("No channel logo selected")
+        colors_row = QHBoxLayout()
+        self.color_buttons = {}
+        for key, caption in (("background", "BACKGROUND"), ("accent", "ACCENT"), ("text_color", "TEXT")):
+            button = QPushButton(caption)
+            button.setObjectName("colorButton")
+            button.clicked.connect(lambda checked=False, k=key: self.choose_color(k))
+            self.color_buttons[key] = button
+            colors_row.addWidget(button)
+        design.addLayout(colors_row)
+
+        logo_row = QHBoxLayout()
+        choose_logo = QPushButton("CHOOSE CHANNEL LOGO")
+        remove_logo = QPushButton("REMOVE LOGO")
+        choose_logo.clicked.connect(self.choose_logo)
+        remove_logo.clicked.connect(self.clear_logo)
+        logo_row.addWidget(choose_logo)
+        logo_row.addWidget(remove_logo)
+        design.addLayout(logo_row)
+        self.logo_label = QLabel("No channel logo selected (transparent PNG recommended)")
         self.logo_label.setObjectName("muted")
-        logo_btn = QPushButton("CHOOSE CHANNEL LOGO")
-        clear_logo = QPushButton("REMOVE LOGO")
-        logo_btn.clicked.connect(self.choose_logo)
-        clear_logo.clicked.connect(self.clear_logo)
-        sl.addWidget(logo_btn)
-        sl.addWidget(self.logo_label)
-        sl.addWidget(clear_logo)
-        sl.addStretch()
-        body.addWidget(settings, 2)
+        self.logo_label.setWordWrap(True)
+        design.addWidget(self.logo_label)
+        design.addStretch()
+        body.addWidget(design_box, 4)
         layout.addLayout(body, 1)
 
-        preview = QGroupBox("OUTPUT / PREVIEW")
+        preview = QGroupBox("LIVE STYLE PREVIEW")
         pl = QVBoxLayout(preview)
-        self.preview_text = QLabel("Your ticker overlay is running locally and ready for OBS.")
-        self.preview_text.setAlignment(Qt.AlignCenter)
-        self.preview_text.setMinimumHeight(90)
-        self.preview_text.setStyleSheet("background:#101216;border:2px solid #e32636;border-radius:5px;font-size:17pt;font-weight:700")
-        pl.addWidget(self.preview_text)
+        self.preview_bar = QLabel("LATEST NEWS     ◆     Welcome to REDBOX studio     ◆     Your next headline here")
+        self.preview_bar.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
+        self.preview_bar.setMinimumHeight(90)
+        self.preview_bar.setContentsMargins(18, 8, 18, 8)
+        pl.addWidget(self.preview_bar)
         self.url_label = QLabel("Overlay URL: " + self.server.url)
         self.url_label.setObjectName("muted")
         pl.addWidget(self.url_label)
         actions = QHBoxLayout()
-        self.add_obs_btn = QPushButton("ADD TICKER TO CURRENT OBS SCENE")
+        self.add_obs_btn = QPushButton("ADD TICKER TO OBS SCENE")
         self.add_obs_btn.setObjectName("primary")
         self.add_obs_btn.clicked.connect(self.add_to_obs)
         copy_btn = QPushButton("COPY OVERLAY URL")
@@ -151,28 +198,73 @@ class TickerWindow(QMainWindow):
         pl.addLayout(actions)
         layout.addWidget(preview)
 
-        self.publish_state()
         self.refresh_timer = QTimer(self)
         self.refresh_timer.setInterval(500)
         self.refresh_timer.timeout.connect(self.update_preview)
         self.refresh_timer.start()
+        self.update_color_buttons()
+        self.apply_preset("Breaking News")
+        self.publish_state()
 
     def current_headlines(self):
         return [self.headlines.item(i).text() for i in range(self.headlines.count())]
 
     def publish_state(self, *_):
+        if not hasattr(self, "direction"):
+            return
         self.server.update(
             headlines=self.current_headlines(),
-            speed=self.speed.value() if hasattr(self, "speed") else 120,
-            direction=self.direction.currentData() if hasattr(self, "direction") else "rtl",
+            speed=self.speed.value(),
+            direction=self.direction.currentData(),
             logo=self.logo_path,
-            height=self.height.value() if hasattr(self, "height") else 76,
+            height=self.height.value(),
+            background=self.colors["background"],
+            accent=self.colors["accent"],
+            text_color=self.colors["text_color"],
+            label_text=self.label_text.text().strip(),
+            font_family=self.font_family.currentFont().family(),
+            font_size=self.font_size.value(),
+            bold=self.bold_text.isChecked(),
         )
+        self.update_preview()
 
     def update_preview(self):
         items = self.current_headlines()
-        text = "   ◆   ".join(items) if items else "No headlines — add a headline to begin"
-        self.preview_text.setText(text[:110] + ("…" if len(text) > 110 else ""))
+        sample = "   ◆   ".join(items) if items else "Add a headline to begin"
+        label = self.label_text.text().strip()
+        self.preview_bar.setText((label + "     ◆     " if label else "") + sample)
+        self.preview_bar.setStyleSheet(
+            "background:%s;color:%s;border-top:4px solid %s;border-radius:4px;"
+            "font-family:'%s';font-size:%dpx;font-weight:%s;"
+            % (self.colors["background"], self.colors["text_color"], self.colors["accent"],
+               self.font_family.currentFont().family().replace("'", ""), self.font_size.value(),
+               "700" if self.bold_text.isChecked() else "400")
+        )
+
+    def update_color_buttons(self):
+        for key, button in self.color_buttons.items():
+            color = self.colors[key]
+            button.setStyleSheet(
+                "QPushButton{background:%s;color:%s;border:1px solid #777;border-radius:5px;padding:9px;}"
+                % (color, "#ffffff" if key != "background" or color.lower() != "#f1f2f4" else "#111111")
+            )
+
+    def choose_color(self, key):
+        color = QColorDialog.getColor(QColor(self.colors[key]), self, "Choose " + key.replace("_", " "))
+        if color.isValid():
+            self.colors[key] = color.name()
+            self.update_color_buttons()
+            self.publish_state()
+
+    def apply_preset(self, name):
+        preset = PRESETS.get(name)
+        if not preset:
+            return
+        for key in self.colors:
+            self.colors[key] = preset[key]
+        self.label_text.setText(preset["label_text"])
+        self.update_color_buttons()
+        self.publish_state()
 
     def on_speed_changed(self, value):
         self.speed_label.setText(f"{value} px/s")
@@ -210,7 +302,10 @@ class TickerWindow(QMainWindow):
         self.publish_state()
 
     def choose_logo(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select channel logo", "", "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select channel logo", "",
+            "Images (*.png *.jpg *.jpeg *.bmp *.webp)"
+        )
         if path:
             self.logo_path = path
             self.logo_label.setText(path.rsplit("/", 1)[-1].rsplit(chr(92), 1)[-1])
@@ -218,13 +313,12 @@ class TickerWindow(QMainWindow):
 
     def clear_logo(self):
         self.logo_path = None
-        self.logo_label.setText("No channel logo selected")
+        self.logo_label.setText("No channel logo selected (transparent PNG recommended)")
         self.publish_state()
 
     def connect_obs(self):
         try:
-            port = int(self.port.text().strip())
-            self.obs.connect(self.host.text().strip(), port, self.password.text())
+            self.obs.connect(self.host.text().strip(), int(self.port.text().strip()), self.password.text())
             self.obs_status.setText("OBS: CONNECTED")
             self.obs_status.setStyleSheet("color:#51d18a;font-weight:800")
         except Exception as exc:
