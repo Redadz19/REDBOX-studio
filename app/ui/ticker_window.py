@@ -169,6 +169,15 @@ class TickerWindow(QMainWindow):
         logo_row.addWidget(choose_logo)
         logo_row.addWidget(remove_logo)
         design.addLayout(logo_row)
+        self.logo_position = QComboBox()
+        self.logo_position.addItem("Left side", "left")
+        self.logo_position.addItem("Right side", "right")
+        self.logo_position.currentIndexChanged.connect(self.publish_state)
+        logo_position_row = QHBoxLayout()
+        logo_position_row.addWidget(QLabel("Channel logo position"))
+        logo_position_row.addWidget(self.logo_position)
+        design.addLayout(logo_position_row)
+
         self.logo_label = QLabel("No channel logo selected (transparent PNG recommended)")
         self.logo_label.setObjectName("muted")
         self.logo_label.setWordWrap(True)
@@ -243,6 +252,7 @@ class TickerWindow(QMainWindow):
             bold=self.bold_text.isChecked(),
             logo_separator=self.logo_separator.isChecked(),
             separator_logo_size=self.separator_logo_size.value(),
+            logo_position=self.logo_position.currentData(),
         )
         self.update_preview()
 
