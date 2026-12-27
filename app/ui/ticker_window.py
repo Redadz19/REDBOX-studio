@@ -208,7 +208,12 @@ class TickerWindow(QMainWindow):
         self.status_value.addItem("REPLAY / إعادة", "REPLAY")
         self.status_value.addItem("RECORDED / مسجل", "RECORDED")
         self.status_value.currentIndexChanged.connect(self.publish_state)
-        status_form.addRow("Status", self.status_value)
+        status_form.addRow("Status preset", self.status_value)
+
+        self.status_text = QLineEdit("LIVE")
+        self.status_text.setPlaceholderText("Enter status text, e.g. LIVE / مباشر")
+        self.status_text.textChanged.connect(self.publish_state)
+        status_form.addRow("Custom text", self.status_text)
 
         self.status_mode = QComboBox()
         self.status_mode.addItem("Display as text", "text")
@@ -291,7 +296,7 @@ class TickerWindow(QMainWindow):
             bold=self.bold_text.isChecked(),
             logo_separator=self.logo_separator.isChecked(),
             separator_logo_size=self.separator_logo_size.value(),
-            logo_position=self.logo_position.currentData(),\n            status_value=self.status_value.currentData(),\n            status_mode=self.status_mode.currentData(),\n            status_image=self.status_image_path,\n            status_image_height=self.status_box_size.value(),
+            logo_position=self.logo_position.currentData(),\n            status_value=self.status_value.currentData(),\n            status_text=self.status_text.text().strip(),\n            status_mode=self.status_mode.currentData(),\n            status_image=self.status_image_path,\n            status_image_height=self.status_box_size.value(),
         )
         self.update_preview()
 
