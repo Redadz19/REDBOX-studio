@@ -300,9 +300,9 @@ class TickerWindow(QMainWindow):
         for headline in saved_headlines or []:
             self.headlines.addItem(str(headline))
 
+        self.preset.setCurrentText(self.settings.value("ticker/preset", "Breaking News"))
         for key in self.colors:
             self.colors[key] = self.settings.value("ticker/color_" + key, self.colors[key])
-        self.preset.setCurrentText(self.settings.value("ticker/preset", "Breaking News"))
         self.label_text.setText(self.settings.value("ticker/label_text", self.label_text.text()))
         self.font_family.setCurrentFont(QFont(self.settings.value("ticker/font_family", self.font_family.currentFont().family())))
         for widget, key in (
