@@ -19,6 +19,7 @@ class TickerServer:
             "text_color": "#ffffff", "height": 76,
             "label_text": "LATEST NEWS", "font_family": "Arial",
             "font_size": 30, "bold": True,
+            "logo_separator": False, "separator_logo_size": 34,
         }
         self.httpd = None
         self.thread = None
@@ -109,6 +110,7 @@ body{font-family:Arial,"Segoe UI",sans-serif}
 #viewport{position:relative;flex:1;overflow:hidden;display:flex;align-items:center}
 #track{position:absolute;white-space:nowrap;display:inline-flex;align-items:center;gap:48px;will-change:transform}
 .item{unicode-bidi:plaintext}.dot{color:#ff5965;padding:0 5px}
+.logo-separator{width:var(--separator-size,34px);height:var(--separator-size,34px);object-fit:contain;flex:0 0 auto;margin:0 8px}
 @keyframes toLeft{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
 @keyframes toRight{from{transform:translateX(-100%)}to{transform:translateX(100vw)}}
 </style>
@@ -134,13 +136,23 @@ function render(s){
  if(s.logo){logoBox.style.display='flex';const wanted='/logo?v='+encodeURIComponent(s.logo);if(logo.dataset.path!==wanted){logo.src=wanted;logo.dataset.path=wanted}}
  else{logoBox.style.display='none';logo.removeAttribute('src');logo.dataset.path=''}
  const headlines=(s.headlines||[]).filter(Boolean);
- const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold]);
+ const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size]);
  if(signature===lastSignature)return;lastSignature=signature;
  track.innerHTML='';
  const source=headlines.length?headlines:['Add headlines in REDBOX studio'];
- for(let repeat=0;repeat<4;repeat++)source.forEach(t=>{
+ const appendSeparator=()=>{
+   if(s.logo_separator && s.logo){
+     const sep=document.createElement('img');sep.className='logo-separator';
+     sep.alt='';sep.src='/logo?v='+encodeURIComponent(s.logo);
+     sep.style.setProperty('--separator-size',Math.max(12,Number(s.separator_logo_size)||34)+'px');
+     track.appendChild(sep);
+   }else{
+     const sep=document.createElement('span');sep.className='dot';sep.textContent='◆';track.appendChild(sep);
+   }
+ };
+ for(let repeat=0;repeat<4;repeat++)source.forEach((t,index)=>{
    const span=document.createElement('span');span.className='item';span.textContent=t;span.dir='auto';track.appendChild(span);
-   const sep=document.createElement('span');sep.className='dot';sep.textContent='◆';track.appendChild(sep);
+   if(index<source.length-1 || repeat<3)appendSeparator();
  });
  track.style.fontFamily=s.font_family||'Arial';
  track.style.fontSize=(s.font_size||30)+'px';
