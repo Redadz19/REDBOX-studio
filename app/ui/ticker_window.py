@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QLineEdit, QMessageBox, QInputDialog, QFileDialog,
     QSlider, QComboBox, QSpinBox, QGroupBox, QColorDialog,
-    QFontComboBox, QCheckBox, QFormLayout
+    QFontComboBox, QCheckBox, QFormLayout, QScrollArea
 )
 from app.obs.engine import ObsController
 from app.ticker.server import TickerServer
@@ -16,7 +16,19 @@ STYLE = """
 QWidget{background:#15171b;color:#e8e9ec;font-family:Segoe UI;font-size:10pt}
 QGroupBox{border:1px solid #343943;border-radius:8px;margin-top:12px;padding:12px;font-weight:700;color:#f05a65}
 QGroupBox::title{subcontrol-origin:margin;left:12px;padding:0 5px}
-QLineEdit,QListWidget,QComboBox,QSpinBox,QFontComboBox{background:#101216;border:1px solid #363b44;border-radius:5px;padding:7px}
+QLineEdit,QListWidget,QComboBox,QSpinBox,QFontComboBox{background:#20242b;color:#f5f6f8;border:1px solid #596170;border-radius:6px;padding:7px;min-height:25px}
+QLineEdit:focus,QComboBox:focus,QSpinBox:focus,QFontComboBox:focus{border:1px solid #299be6;background:#252b34}
+QComboBox::drop-down{width:28px;border-left:1px solid #596170;background:#303743;border-top-right-radius:6px;border-bottom-right-radius:6px}
+QComboBox QAbstractItemView{background:#252a32;color:#ffffff;selection-background-color:#167fc0;selection-color:#ffffff;border:1px solid #687384;padding:5px}
+QSpinBox::up-button,QSpinBox::down-button{width:22px;background:#303743;border-left:1px solid #596170}
+QLabel{color:#f0f1f4}
+QFormLayout{spacing:9px}
+QCheckBox{spacing:9px;padding:4px}
+QCheckBox::indicator{width:18px;height:18px}
+QCheckBox::indicator:unchecked{border:1px solid #8993a3;background:#20242b;border-radius:4px}
+QCheckBox::indicator:checked{border:1px solid #1688d4;background:#1688d4;border-radius:4px}
+QScrollArea{border:0;background:transparent}
+QToolTip{background:#303743;color:#ffffff;border:1px solid #687384;padding:6px}
 QPushButton{background:#303640;border:0;border-radius:5px;padding:8px 11px}
 QPushButton:hover{background:#414956}
 QPushButton#primary{background:#d92732;font-weight:800}
@@ -41,8 +53,8 @@ class TickerWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("REDBOX studio — News Ticker Designer")
-        self.resize(1260, 900)
-        self.setMinimumSize(1050, 760)
+        self.resize(1440, 960)
+        self.setMinimumSize(1180, 820)
         self.obs = ObsController()
         self.server = TickerServer()
         self.server.start()
@@ -56,7 +68,7 @@ class TickerWindow(QMainWindow):
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
         layout.setContentsMargins(22, 18, 22, 18)
-        layout.setSpacing(12)
+        layout.setSpacing(14)
 
         header = QHBoxLayout()
         brand = QLabel("REDBOX")
@@ -108,6 +120,8 @@ class TickerWindow(QMainWindow):
         design_box = QGroupBox("VISUAL DESIGN")
         design = QVBoxLayout(design_box)
         form = QFormLayout()
+        form.setHorizontalSpacing(14)
+        form.setVerticalSpacing(10)
         self.preset = QComboBox()
         self.preset.addItems(PRESETS.keys())
         self.preset.currentTextChanged.connect(self.apply_preset)
@@ -123,6 +137,7 @@ class TickerWindow(QMainWindow):
 
         self.font_size = QSpinBox()
         self.font_size.setRange(14, 64)
+        self.font_size.setMinimumWidth(130)
         self.font_size.setValue(30)
         self.font_size.valueChanged.connect(self.publish_state)
         form.addRow("Font size (px)", self.font_size)
@@ -150,6 +165,7 @@ class TickerWindow(QMainWindow):
 
         self.height = QSpinBox()
         self.height.setRange(48, 180)
+        self.height.setMinimumWidth(130)
         self.height.setValue(76)
         self.height.valueChanged.connect(self.publish_state)
         form.addRow("Ticker height (px)", self.height)
@@ -186,6 +202,7 @@ class TickerWindow(QMainWindow):
 
         self.logo_label = QLabel("No channel logo selected (transparent PNG recommended)")
         self.logo_label.setObjectName("muted")
+        self.logo_label.setToolTip("The channel logo is displayed independently in the selected screen corner.")
         self.logo_label.setWordWrap(True)
         design.addWidget(self.logo_label)
 
@@ -207,6 +224,8 @@ class TickerWindow(QMainWindow):
 
         status_box = QGroupBox("PROGRAM STATUS")
         status_form = QFormLayout(status_box)
+        status_form.setHorizontalSpacing(14)
+        status_form.setVerticalSpacing(9)
         self.status_value = QComboBox()
         self.status_value.addItem("LIVE / مباشر", "LIVE")
         self.status_value.addItem("REPLAY / إعادة", "REPLAY")
@@ -228,6 +247,8 @@ class TickerWindow(QMainWindow):
         status_image_row = QHBoxLayout()
         choose_status_image = QPushButton("IMPORT STATUS IMAGE")
         clear_status_image = QPushButton("CLEAR IMAGE")
+        self.choose_status_image_btn = choose_status_image
+        self.clear_status_image_btn = clear_status_image
         choose_status_image.clicked.connect(self.choose_status_image)
         clear_status_image.clicked.connect(self.clear_status_image)
         status_image_row.addWidget(choose_status_image)
@@ -246,8 +267,16 @@ class TickerWindow(QMainWindow):
         self.status_box_size.valueChanged.connect(self.publish_state)
         status_form.addRow("Status image height", self.status_box_size)
         design.addWidget(status_box)
+        status_hint = QLabel("Choose LIVE, REPLAY or RECORDED. You can display editable text or an imported graphic.")
+        status_hint.setObjectName("muted")
+        status_hint.setWordWrap(True)
+        design.addWidget(status_hint)
         design.addStretch()
-        body.addWidget(design_box, 4)
+        design_scroll = QScrollArea()
+        design_scroll.setWidgetResizable(True)
+        design_scroll.setFrameShape(QScrollArea.NoFrame)
+        design_scroll.setWidget(design_box)
+        body.addWidget(design_scroll, 4)
         layout.addLayout(body, 1)
 
         preview = QGroupBox("LIVE STYLE PREVIEW")
@@ -278,6 +307,7 @@ class TickerWindow(QMainWindow):
         self.update_color_buttons()
         if not self._restore_settings():
             self.apply_preset("Breaking News")
+        self.on_status_mode_changed()
         self.publish_state()
 
     def _restore_settings(self):
@@ -484,6 +514,11 @@ class TickerWindow(QMainWindow):
         self.publish_state()
 
     def on_status_mode_changed(self, *_):
+        image_mode = self.status_mode.currentData() == "image"
+        self.status_text.setEnabled(not image_mode)
+        self.choose_status_image_btn.setEnabled(image_mode)
+        self.clear_status_image_btn.setEnabled(image_mode)
+        self.status_box_size.setEnabled(image_mode)
         self.publish_state()
 
     def choose_status_image(self):
