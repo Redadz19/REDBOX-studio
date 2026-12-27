@@ -144,7 +144,7 @@ function render(s){
  lowerName.textContent=s.lower_third_name||'';
  lowerTitle.textContent=s.lower_third_title||'';
  lowerTitle.style.display=s.lower_third_title?'block':'none';
- lower.style.display=(s.lower_third_enabled && s.lower_third_name)?'block':'none';
+ lower.style.display='block';
  lower.classList.toggle('visible',!!(s.lower_third_enabled && s.lower_third_name));
  lower.classList.toggle('bottom-right',s.lower_third_position==='bottom-right');
  lower.style.borderColor=s.accent||'#e32636';
