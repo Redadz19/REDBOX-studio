@@ -152,7 +152,7 @@ function render(s){
  };
  for(let repeat=0;repeat<4;repeat++)source.forEach((t,index)=>{
    const span=document.createElement('span');span.className='item';span.textContent=t;span.dir='auto';track.appendChild(span);
-   if(index<source.length-1 || repeat<3)appendSeparator();
+   appendSeparator();
  });
  track.style.fontFamily=s.font_family||'Arial';
  track.style.fontSize=(s.font_size||30)+'px';
