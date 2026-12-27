@@ -170,11 +170,13 @@ class TickerWindow(QMainWindow):
         logo_row.addWidget(remove_logo)
         design.addLayout(logo_row)
         self.logo_position = QComboBox()
-        self.logo_position.addItem("Left side", "left")
-        self.logo_position.addItem("Right side", "right")
+        self.logo_position.addItem("Top left", "top-left")
+        self.logo_position.addItem("Top right", "top-right")
+        self.logo_position.addItem("Bottom left", "bottom-left")
+        self.logo_position.addItem("Bottom right", "bottom-right")
         self.logo_position.currentIndexChanged.connect(self.publish_state)
         logo_position_row = QHBoxLayout()
-        logo_position_row.addWidget(QLabel("Channel logo position"))
+        logo_position_row.addWidget(QLabel("Channel logo corner"))
         logo_position_row.addWidget(self.logo_position)
         design.addLayout(logo_position_row)
 
@@ -198,6 +200,43 @@ class TickerWindow(QMainWindow):
         separator_size_row.addWidget(self.separator_logo_size)
         separator_size_row.addStretch()
         design.addLayout(separator_size_row)
+
+        status_box = QGroupBox("PROGRAM STATUS")
+        status_form = QFormLayout(status_box)
+        self.status_value = QComboBox()
+        self.status_value.addItem("LIVE / مباشر", "LIVE")
+        self.status_value.addItem("REPLAY / إعادة", "REPLAY")
+        self.status_value.addItem("RECORDED / مسجل", "RECORDED")
+        self.status_value.currentIndexChanged.connect(self.publish_state)
+        status_form.addRow("Status", self.status_value)
+
+        self.status_mode = QComboBox()
+        self.status_mode.addItem("Display as text", "text")
+        self.status_mode.addItem("Use imported image", "image")
+        self.status_mode.currentIndexChanged.connect(self.on_status_mode_changed)
+        status_form.addRow("Display type", self.status_mode)
+
+        status_image_row = QHBoxLayout()
+        choose_status_image = QPushButton("IMPORT STATUS IMAGE")
+        clear_status_image = QPushButton("CLEAR IMAGE")
+        choose_status_image.clicked.connect(self.choose_status_image)
+        clear_status_image.clicked.connect(self.clear_status_image)
+        status_image_row.addWidget(choose_status_image)
+        status_image_row.addWidget(clear_status_image)
+        status_form.addRow("Image file", status_image_row)
+
+        self.status_image_label = QLabel("No status image selected")
+        self.status_image_label.setObjectName("muted")
+        self.status_image_label.setWordWrap(True)
+        status_form.addRow("Selected image", self.status_image_label)
+
+        self.status_box_size = QSpinBox()
+        self.status_box_size.setRange(20, 140)
+        self.status_box_size.setValue(54)
+        self.status_box_size.setSuffix(" px")
+        self.status_box_size.valueChanged.connect(self.publish_state)
+        status_form.addRow("Status image height", self.status_box_size)
+        design.addWidget(status_box)
         design.addStretch()
         body.addWidget(design_box, 4)
         layout.addLayout(body, 1)
@@ -252,7 +291,7 @@ class TickerWindow(QMainWindow):
             bold=self.bold_text.isChecked(),
             logo_separator=self.logo_separator.isChecked(),
             separator_logo_size=self.separator_logo_size.value(),
-            logo_position=self.logo_position.currentData(),
+            logo_position=self.logo_position.currentData(),\n            status_value=self.status_value.currentData(),\n            status_mode=self.status_mode.currentData(),\n            status_image=self.status_image_path,\n            status_image_height=self.status_box_size.value(),
         )
         self.update_preview()
 
@@ -343,6 +382,26 @@ class TickerWindow(QMainWindow):
     def clear_logo(self):
         self.logo_path = None
         self.logo_label.setText("No channel logo selected (transparent PNG recommended)")
+        self.publish_state()
+
+    def on_status_mode_changed(self, *_):
+        self.publish_state()
+
+    def choose_status_image(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select LIVE / REPLAY / RECORDED graphic", "",
+            "Images (*.png *.jpg *.jpeg *.bmp *.webp *.gif)"
+        )
+        if path:
+            self.status_image_path = path
+            self.status_image_label.setText(path.rsplit("/", 1)[-1].rsplit(chr(92), 1)[-1])
+            self.status_mode.setCurrentIndex(self.status_mode.findData("image"))
+            self.publish_state()
+
+    def clear_status_image(self):
+        self.status_image_path = None
+        self.status_image_label.setText("No status image selected")
+        self.status_mode.setCurrentIndex(self.status_mode.findData("text"))
         self.publish_state()
 
     def connect_obs(self):
