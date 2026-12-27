@@ -167,7 +167,7 @@ function render(s){
    status.style.padding='0 18px';
  }
  const headlines=(s.headlines||[]).filter(Boolean);
- const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size,s.logo_separator,s.separator_logo_size]);
+ const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size]);
  if(signature===lastSignature)return;lastSignature=signature;
  track.innerHTML='';
  const source=headlines.length?headlines:['Add headlines in REDBOX studio'];
