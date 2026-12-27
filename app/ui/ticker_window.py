@@ -1,5 +1,7 @@
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor
+import os
+
+from PySide6.QtCore import Qt, QTimer, QSettings
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QLineEdit, QMessageBox, QInputDialog, QFileDialog,
@@ -44,7 +46,9 @@ class TickerWindow(QMainWindow):
         self.obs = ObsController()
         self.server = TickerServer()
         self.server.start()
+        self.settings = QSettings("Redadz19", "REDBOX-studio")
         self.logo_path = None
+        self.status_image_path = None
         self.colors = {"background": "#171a20", "accent": "#e32636", "text_color": "#ffffff"}
         self.setStyleSheet(STYLE)
 
@@ -207,7 +211,7 @@ class TickerWindow(QMainWindow):
         self.status_value.addItem("LIVE / مباشر", "LIVE")
         self.status_value.addItem("REPLAY / إعادة", "REPLAY")
         self.status_value.addItem("RECORDED / مسجل", "RECORDED")
-        self.status_value.currentIndexChanged.connect(self.publish_state)
+        self.status_value.currentIndexChanged.connect(self.on_status_preset_changed)
         status_form.addRow("Status preset", self.status_value)
 
         self.status_text = QLineEdit("LIVE")
@@ -272,7 +276,91 @@ class TickerWindow(QMainWindow):
         self.refresh_timer.timeout.connect(self.update_preview)
         self.refresh_timer.start()
         self.update_color_buttons()
-        self.apply_preset("Breaking News")
+        if not self._restore_settings():
+            self.apply_preset("Breaking News")
+        self.publish_state()
+
+    def _restore_settings(self):
+        if not self.settings.value("ticker/initialized", False, type=bool):
+            return False
+
+        def restore_combo(combo, key):
+            value = self.settings.value(key, None)
+            if value is not None:
+                index = combo.findData(value)
+                if index < 0:
+                    index = combo.findText(str(value))
+                if index >= 0:
+                    combo.setCurrentIndex(index)
+
+        saved_headlines = self.settings.value("ticker/headlines", [])
+        if isinstance(saved_headlines, str):
+            saved_headlines = [saved_headlines]
+        self.headlines.clear()
+        for headline in saved_headlines or []:
+            self.headlines.addItem(str(headline))
+
+        for key in self.colors:
+            self.colors[key] = self.settings.value("ticker/color_" + key, self.colors[key])
+        self.preset.setCurrentText(self.settings.value("ticker/preset", "Breaking News"))
+        self.label_text.setText(self.settings.value("ticker/label_text", self.label_text.text()))
+        self.font_family.setCurrentFont(QFont(self.settings.value("ticker/font_family", self.font_family.currentFont().family())))
+        for widget, key in (
+            (self.font_size, "font_size"), (self.height, "height"),
+            (self.speed, "speed"), (self.separator_logo_size, "separator_logo_size"),
+            (self.status_box_size, "status_image_height"),
+        ):
+            widget.setValue(int(self.settings.value("ticker/" + key, widget.value())))
+        restore_combo(self.direction, "ticker/direction")
+        restore_combo(self.logo_position, "ticker/logo_position")
+        restore_combo(self.status_value, "ticker/status_value")
+        restore_combo(self.status_mode, "ticker/status_mode")
+        self.bold_text.setChecked(self.settings.value("ticker/bold", True, type=bool))
+        self.logo_separator.setChecked(self.settings.value("ticker/logo_separator", False, type=bool))
+        self.status_text.setText(self.settings.value("ticker/status_text", self.status_value.currentData()))
+        self.host.setText(self.settings.value("obs/host", self.host.text()))
+        self.port.setText(self.settings.value("obs/port", self.port.text()))
+
+        self.logo_path = self.settings.value("ticker/logo_path", None) or None
+        self.status_image_path = self.settings.value("ticker/status_image_path", None) or None
+        if self.logo_path and not os.path.isfile(self.logo_path):
+            self.logo_path = None
+        if self.status_image_path and not os.path.isfile(self.status_image_path):
+            self.status_image_path = None
+        self.logo_label.setText(os.path.basename(self.logo_path) if self.logo_path else "No channel logo selected (transparent PNG recommended)")
+        self.status_image_label.setText(os.path.basename(self.status_image_path) if self.status_image_path else "No status image selected")
+        self.update_color_buttons()
+        return True
+
+    def _save_settings(self):
+        self.settings.setValue("ticker/initialized", True)
+        self.settings.setValue("ticker/headlines", self.current_headlines())
+        self.settings.setValue("ticker/preset", self.preset.currentText())
+        self.settings.setValue("ticker/label_text", self.label_text.text())
+        self.settings.setValue("ticker/font_family", self.font_family.currentFont().family())
+        self.settings.setValue("ticker/font_size", self.font_size.value())
+        self.settings.setValue("ticker/height", self.height.value())
+        self.settings.setValue("ticker/speed", self.speed.value())
+        self.settings.setValue("ticker/direction", self.direction.currentData())
+        self.settings.setValue("ticker/bold", self.bold_text.isChecked())
+        self.settings.setValue("ticker/logo_path", self.logo_path or "")
+        self.settings.setValue("ticker/logo_position", self.logo_position.currentData())
+        self.settings.setValue("ticker/logo_separator", self.logo_separator.isChecked())
+        self.settings.setValue("ticker/separator_logo_size", self.separator_logo_size.value())
+        self.settings.setValue("ticker/status_value", self.status_value.currentData())
+        self.settings.setValue("ticker/status_text", self.status_text.text())
+        self.settings.setValue("ticker/status_mode", self.status_mode.currentData())
+        self.settings.setValue("ticker/status_image_path", self.status_image_path or "")
+        self.settings.setValue("ticker/status_image_height", self.status_box_size.value())
+        for key, value in self.colors.items():
+            self.settings.setValue("ticker/color_" + key, value)
+        self.settings.setValue("obs/host", self.host.text())
+        self.settings.setValue("obs/port", self.port.text())
+        self.settings.sync()
+
+    def on_status_preset_changed(self, *_):
+        if hasattr(self, "status_text"):
+            self.status_text.setText(self.status_value.currentData() or "LIVE")
         self.publish_state()
 
     def current_headlines(self):
@@ -296,8 +384,14 @@ class TickerWindow(QMainWindow):
             bold=self.bold_text.isChecked(),
             logo_separator=self.logo_separator.isChecked(),
             separator_logo_size=self.separator_logo_size.value(),
-            logo_position=self.logo_position.currentData(),\n            status_value=self.status_value.currentData(),\n            status_text=self.status_text.text().strip(),\n            status_mode=self.status_mode.currentData(),\n            status_image=self.status_image_path,\n            status_image_height=self.status_box_size.value(),
+            logo_position=self.logo_position.currentData(),
+            status_value=self.status_value.currentData(),
+            status_text=self.status_text.text().strip(),
+            status_mode=self.status_mode.currentData(),
+            status_image=self.status_image_path,
+            status_image_height=self.status_box_size.value(),
         )
+        self._save_settings()
         self.update_preview()
 
     def update_preview(self):
@@ -443,6 +537,7 @@ class TickerWindow(QMainWindow):
         self.url_label.setText("Overlay URL copied: " + self.server.url)
 
     def closeEvent(self, event):
+        self._save_settings()
         self.server.stop()
         self.obs.disconnect()
         super().closeEvent(event)
