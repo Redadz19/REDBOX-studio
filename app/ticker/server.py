@@ -20,6 +20,7 @@ class TickerServer:
             "label_text": "LATEST NEWS", "font_family": "Arial",
             "font_size": 30, "bold": True,
             "logo_separator": False, "separator_logo_size": 34,
+            "logo_position": "left",
         }
         self.httpd = None
         self.thread = None
@@ -135,8 +136,10 @@ function render(s){
  label.style.fontSize=Math.max(12,Math.round((s.font_size||30)*.62))+'px';
  if(s.logo){logoBox.style.display='flex';const wanted='/logo?v='+encodeURIComponent(s.logo);if(logo.dataset.path!==wanted){logo.src=wanted;logo.dataset.path=wanted}}
  else{logoBox.style.display='none';logo.removeAttribute('src');logo.dataset.path=''}
+ // The channel logo is a standalone element; its edge position is independent of headline separators.
+ if((s.logo_position||'left')==='right')bar.appendChild(logoBox);else bar.insertBefore(logoBox,bar.firstChild);
  const headlines=(s.headlines||[]).filter(Boolean);
- const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size]);
+ const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size,s.logo_position]);
  if(signature===lastSignature)return;lastSignature=signature;
  track.innerHTML='';
  const source=headlines.length?headlines:['Add headlines in REDBOX studio'];
