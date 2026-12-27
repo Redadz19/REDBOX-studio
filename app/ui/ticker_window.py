@@ -173,6 +173,22 @@ class TickerWindow(QMainWindow):
         self.logo_label.setObjectName("muted")
         self.logo_label.setWordWrap(True)
         design.addWidget(self.logo_label)
+
+        self.logo_separator = QCheckBox("Use channel logo between headlines")
+        self.logo_separator.setToolTip("Uses the selected channel logo as the separator between ticker headlines.")
+        self.logo_separator.toggled.connect(self.publish_state)
+        design.addWidget(self.logo_separator)
+
+        separator_size_row = QHBoxLayout()
+        separator_size_row.addWidget(QLabel("Separator logo size"))
+        self.separator_logo_size = QSpinBox()
+        self.separator_logo_size.setRange(12, 100)
+        self.separator_logo_size.setValue(34)
+        self.separator_logo_size.setSuffix(" px")
+        self.separator_logo_size.valueChanged.connect(self.publish_state)
+        separator_size_row.addWidget(self.separator_logo_size)
+        separator_size_row.addStretch()
+        design.addLayout(separator_size_row)
         design.addStretch()
         body.addWidget(design_box, 4)
         layout.addLayout(body, 1)
@@ -225,12 +241,15 @@ class TickerWindow(QMainWindow):
             font_family=self.font_family.currentFont().family(),
             font_size=self.font_size.value(),
             bold=self.bold_text.isChecked(),
+            logo_separator=self.logo_separator.isChecked(),
+            separator_logo_size=self.separator_logo_size.value(),
         )
         self.update_preview()
 
     def update_preview(self):
         items = self.current_headlines()
-        sample = "   ◆   ".join(items) if items else "Add a headline to begin"
+        separator_preview = "   [CHANNEL LOGO]   " if self.logo_separator.isChecked() and self.logo_path else "   ◆   "
+        sample = separator_preview.join(items) if items else "Add a headline to begin"
         label = self.label_text.text().strip()
         self.preview_bar.setText((label + "     ◆     " if label else "") + sample)
         self.preview_bar.setStyleSheet(
