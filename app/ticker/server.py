@@ -20,7 +20,9 @@ class TickerServer:
             "label_text": "LATEST NEWS", "font_family": "Arial",
             "font_size": 30, "bold": True,
             "logo_separator": False, "separator_logo_size": 34,
-            "logo_position": "top-right",\n            "status_value": "LIVE", "status_text": "LIVE", "status_mode": "text",\n            "status_image": None, "status_image_height": 54,
+            "logo_position": "top-right",
+            "status_value": "LIVE", "status_text": "LIVE", "status_mode": "text",
+            "status_image": None, "status_image_height": 54,
         }
         self.httpd = None
         self.thread = None
@@ -157,14 +159,15 @@ function render(s){
  status.style.height='100%';
  if(s.status_mode==='image' && s.status_image){
    const imageUrl='/status-image?v='+encodeURIComponent(s.status_image);
-   if(status.dataset.path!==imageUrl){status.innerHTML='';const img=document.createElement('img');img.src=imageUrl;img.style.height=Math.max(20,Number(s.status_image_height)||54)+'px';status.appendChild(img);status.dataset.path=imageUrl}
+   if(status.dataset.path!==imageUrl){status.innerHTML='';const img=document.createElement('img');img.src=imageUrl;status.appendChild(img);status.dataset.path=imageUrl}
+   const statusImage=status.querySelector('img');if(statusImage)statusImage.style.height=Math.max(20,Number(s.status_image_height)||54)+'px';
  }else{
    status.dataset.path='';
    status.textContent=s.status_text||s.status_value||'LIVE';
    status.style.padding='0 18px';
  }
  const headlines=(s.headlines||[]).filter(Boolean);
- const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size,s.logo_position,s.status_value,s.status_text,s.status_mode,s.status_image,s.status_image_height]);
+ const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size,s.logo_separator,s.separator_logo_size]);
  if(signature===lastSignature)return;lastSignature=signature;
  track.innerHTML='';
  const source=headlines.length?headlines:['Add headlines in REDBOX studio'];
