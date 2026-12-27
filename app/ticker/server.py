@@ -20,7 +20,7 @@ class TickerServer:
             "label_text": "LATEST NEWS", "font_family": "Arial",
             "font_size": 30, "bold": True,
             "logo_separator": False, "separator_logo_size": 34,
-            "logo_position": "left",
+            "logo_position": "top-right",\n            "status_value": "LIVE", "status_mode": "text",\n            "status_image": None, "status_image_height": 54,
         }
         self.httpd = None
         self.thread = None
@@ -51,12 +51,13 @@ class TickerServer:
                     self._send(200, OVERLAY_HTML, "text/html; charset=utf-8")
                 elif path == "/state":
                     self._send(200, json.dumps(owner.state, ensure_ascii=False), "application/json; charset=utf-8")
-                elif path == "/logo":
-                    logo = owner.state.get("logo")
-                    if not logo or not Path(logo).is_file():
+                elif path in ("/logo", "/status-image"):
+                    key = "logo" if path == "/logo" else "status_image"
+                    image_path = owner.state.get(key)
+                    if not image_path or not Path(image_path).is_file():
                         self.send_error(404)
                         return
-                    file_path = Path(logo)
+                    file_path = Path(image_path)
                     self._send(200, file_path.read_bytes(), mimetypes.guess_type(str(file_path))[0] or "application/octet-stream")
                 else:
                     self.send_error(404)
@@ -105,8 +106,10 @@ OVERLAY_HTML = r"""<!doctype html>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
 body{font-family:Arial,"Segoe UI",sans-serif}
 #bar{position:absolute;left:0;right:0;bottom:0;height:76px;background:#171a20;color:#fff;display:flex;align-items:stretch;overflow:hidden;border-top:3px solid #e32636}
-#logoBox{display:none;flex:0 0 auto;min-width:110px;max-width:220px;padding:7px 16px;align-items:center;justify-content:center;background:rgba(0,0,0,.16);z-index:2}
-#logo{max-width:100%;max-height:100%;object-fit:contain}
+#cornerLogo{display:none;position:absolute;z-index:20;width:180px;height:110px;align-items:center;justify-content:center;padding:8px;pointer-events:none}
+#cornerLogo img{max-width:100%;max-height:100%;object-fit:contain}
+#status{display:none;flex:0 0 auto;align-items:center;justify-content:center;padding:0 18px;background:#c51f2b;color:#fff;font-weight:900;letter-spacing:1px;z-index:2;white-space:nowrap}
+#status img{display:block;max-width:220px;object-fit:contain}
 #label{flex:0 0 auto;display:flex;align-items:center;padding:0 22px;background:#e32636;color:#fff;font-weight:800;letter-spacing:.5px;z-index:2;white-space:nowrap}
 #viewport{position:relative;flex:1;overflow:hidden;display:flex;align-items:center}
 #track{position:absolute;white-space:nowrap;display:inline-flex;align-items:center;gap:48px;will-change:transform}
@@ -117,13 +120,14 @@ body{font-family:Arial,"Segoe UI",sans-serif}
 </style>
 </head>
 <body>
-<div id="bar"><div id="logoBox"><img id="logo"></div><div id="label">LATEST NEWS</div><div id="viewport"><div id="track"></div></div></div>
+<div id="cornerLogo"><img id="cornerLogoImage"></div>
+<div id="bar"><div id="label">LATEST NEWS</div><div id="status"></div><div id="viewport"><div id="track"></div></div></div>
 <script>
 let lastSignature="";
 function render(s){
  const bar=document.getElementById('bar'),track=document.getElementById('track');
- const logoBox=document.getElementById('logoBox'),logo=document.getElementById('logo');
- const label=document.getElementById('label');
+ const cornerLogo=document.getElementById('cornerLogo'),cornerLogoImage=document.getElementById('cornerLogoImage');
+ const label=document.getElementById('label'),status=document.getElementById('status');
  bar.style.height=(s.height||76)+'px';
  bar.style.background=s.background||'#171a20';
  bar.style.color=s.text_color||'#fff';
@@ -134,12 +138,33 @@ function render(s){
  label.style.display=s.label_text?'flex':'none';
  label.style.fontFamily=s.font_family||'Arial';
  label.style.fontSize=Math.max(12,Math.round((s.font_size||30)*.62))+'px';
- if(s.logo){logoBox.style.display='flex';const wanted='/logo?v='+encodeURIComponent(s.logo);if(logo.dataset.path!==wanted){logo.src=wanted;logo.dataset.path=wanted}}
- else{logoBox.style.display='none';logo.removeAttribute('src');logo.dataset.path=''}
- // The channel logo is a standalone element; its edge position is independent of headline separators.
- if((s.logo_position||'left')==='right')bar.appendChild(logoBox);else bar.insertBefore(logoBox,bar.firstChild);
+ // Channel logo is positioned independently over the full 16:9 canvas.
+ if(s.logo){
+   cornerLogo.style.display='flex';
+   const positions={'top-left':{top:'24px',left:'24px',right:'auto',bottom:'auto'},
+     'top-right':{top:'24px',right:'24px',left:'auto',bottom:'auto'},
+     'bottom-left':{bottom:'100px',left:'24px',top:'auto',right:'auto'},
+     'bottom-right':{bottom:'100px',right:'24px',top:'auto',left:'auto'}};
+   const p=positions[s.logo_position]||positions['top-right'];
+   Object.assign(cornerLogo.style,p);
+   const logoUrl='/logo?v='+encodeURIComponent(s.logo);
+   if(cornerLogoImage.dataset.path!==logoUrl){cornerLogoImage.src=logoUrl;cornerLogoImage.dataset.path=logoUrl}
+ }else{cornerLogo.style.display='none';cornerLogoImage.removeAttribute('src');cornerLogoImage.dataset.path=''}
+ // Program status can be rendered as a text badge or an imported graphic.
+ status.style.display=(s.status_mode==='image' && s.status_image) || s.status_mode!=='image' ? 'flex':'none';
+ status.style.fontFamily=s.font_family||'Arial';
+ status.style.fontSize=Math.max(14,Math.round((s.font_size||30)*.65))+'px';
+ status.style.height='100%';
+ if(s.status_mode==='image' && s.status_image){
+   const imageUrl='/status-image?v='+encodeURIComponent(s.status_image);
+   if(status.dataset.path!==imageUrl){status.innerHTML='';const img=document.createElement('img');img.src=imageUrl;img.style.height=Math.max(20,Number(s.status_image_height)||54)+'px';status.appendChild(img);status.dataset.path=imageUrl}
+ }else{
+   status.dataset.path='';
+   status.textContent=s.status_value||'LIVE';
+   status.style.padding='0 18px';
+ }
  const headlines=(s.headlines||[]).filter(Boolean);
- const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size,s.logo_position]);
+ const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size,s.logo_position,s.status_value,s.status_mode,s.status_image,s.status_image_height]);
  if(signature===lastSignature)return;lastSignature=signature;
  track.innerHTML='';
  const source=headlines.length?headlines:['Add headlines in REDBOX studio'];
