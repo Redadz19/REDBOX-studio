@@ -135,7 +135,8 @@ body{font-family:Arial,"Segoe UI",sans-serif}
 </style>
 </head>
 <body>
-<div id="cornerLogo"><img id="cornerLogoImage"></div>\n<div id="lowerThird"><img id="lowerThirdPortrait" alt=""><div id="lowerThirdCopy"><div id="lowerThirdName"></div><div id="lowerThirdTitle"></div><div id="lowerThirdKicker"></div></div></div>
+<div id="cornerLogo"><img id="cornerLogoImage"></div>
+<div id="lowerThird"><img id="lowerThirdPortrait" alt=""><div id="lowerThirdCopy"><div id="lowerThirdName"></div><div id="lowerThirdTitle"></div><div id="lowerThirdKicker"></div></div></div>
 <div id="bar"><div id="label">LATEST NEWS</div><div id="status"></div><div id="viewport"><div id="track"></div></div></div>
 <script>
 let lastSignature="";
