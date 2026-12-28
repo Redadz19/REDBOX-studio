@@ -24,7 +24,8 @@ class TickerServer:
             "status_value": "LIVE", "status_text": "LIVE", "status_mode": "text",
             "status_image": None, "status_image_height": 54,
             "lower_third_enabled": False, "lower_third_name": "",
-            "lower_third_title": "", "lower_third_position": "bottom-left",
+            "lower_third_title": "", "lower_third_kicker": "",
+            "lower_third_portrait": None, "lower_third_position": "bottom-left",
         }
         self.httpd = None
         self.thread = None
@@ -55,8 +56,9 @@ class TickerServer:
                     self._send(200, OVERLAY_HTML, "text/html; charset=utf-8")
                 elif path == "/state":
                     self._send(200, json.dumps(owner.state, ensure_ascii=False), "application/json; charset=utf-8")
-                elif path in ("/logo", "/status-image"):
-                    key = "logo" if path == "/logo" else "status_image"
+                elif path in ("/logo", "/status-image", "/lower-third-image"):
+                    key = {"/logo": "logo", "/status-image": "status_image",
+                           "/lower-third-image": "lower_third_portrait"}[path]
                     image_path = owner.state.get(key)
                     if not image_path or not Path(image_path).is_file():
                         self.send_error(404)
@@ -114,11 +116,14 @@ body{font-family:Arial,"Segoe UI",sans-serif}
 #cornerLogo img{max-width:100%;max-height:100%;object-fit:contain}
 #status{display:none;flex:0 0 auto;align-items:center;justify-content:center;padding:0 18px;background:#c51f2b;color:#fff;font-weight:900;letter-spacing:1px;z-index:2;white-space:nowrap}
 #status img{display:block;max-width:220px;object-fit:contain}
-#lowerThird{position:absolute;z-index:15;bottom:112px;left:48px;min-width:420px;max-width:min(760px,75vw);padding:14px 24px 16px 22px;background:rgba(12,27,43,.94);border-left:7px solid #e32636;color:#fff;opacity:0;transform:translateY(18px);transition:opacity .28s ease,transform .28s ease;pointer-events:none;box-shadow:0 5px 22px rgba(0,0,0,.28)}
+#lowerThird{position:absolute;z-index:15;bottom:112px;left:48px;min-width:420px;max-width:min(820px,82vw);min-height:94px;padding:14px 24px 16px 22px;background:rgba(12,27,43,.94);border-left:7px solid #e32636;color:#fff;opacity:0;transform:translateY(18px);transition:opacity .28s ease,transform .28s ease;pointer-events:none;box-shadow:0 5px 22px rgba(0,0,0,.28);display:flex;align-items:center;gap:16px}
 #lowerThird.visible{opacity:1;transform:translateY(0)}
-#lowerThird.bottom-right{left:auto;right:48px;border-left:0;border-right:7px solid #e32636;text-align:right}
+#lowerThird.bottom-right{left:auto;right:48px;border-left:0;border-right:7px solid #e32636;text-align:right;flex-direction:row-reverse}
+#lowerThirdPortrait{display:none;width:76px;height:76px;object-fit:cover;border-radius:50%;border:2px solid rgba(255,255,255,.8);flex:0 0 auto}
+#lowerThirdCopy{min-width:0}
 #lowerThirdName{font-size:30px;font-weight:800;line-height:1.2}
 #lowerThirdTitle{font-size:19px;margin-top:5px;color:#d5e2ee;line-height:1.25}
+#lowerThirdKicker{font-size:14px;margin-top:5px;color:#ffbdc2;line-height:1.2;letter-spacing:.3px}
 
 #label{flex:0 0 auto;display:flex;align-items:center;padding:0 22px;background:#e32636;color:#fff;font-weight:800;letter-spacing:.5px;z-index:2;white-space:nowrap}
 #viewport{position:relative;flex:1;overflow:hidden;display:flex;align-items:center}
@@ -130,7 +135,7 @@ body{font-family:Arial,"Segoe UI",sans-serif}
 </style>
 </head>
 <body>
-<div id="cornerLogo"><img id="cornerLogoImage"></div>\n<div id="lowerThird"><div id="lowerThirdName"></div><div id="lowerThirdTitle"></div></div>
+<div id="cornerLogo"><img id="cornerLogoImage"></div>\n<div id="lowerThird"><img id="lowerThirdPortrait" alt=""><div id="lowerThirdCopy"><div id="lowerThirdName"></div><div id="lowerThirdTitle"></div><div id="lowerThirdKicker"></div></div></div>
 <div id="bar"><div id="label">LATEST NEWS</div><div id="status"></div><div id="viewport"><div id="track"></div></div></div>
 <script>
 let lastSignature="";
@@ -141,10 +146,19 @@ function render(s){
  const lower=document.getElementById('lowerThird');
  const lowerName=document.getElementById('lowerThirdName');
  const lowerTitle=document.getElementById('lowerThirdTitle');
+ const lowerKicker=document.getElementById('lowerThirdKicker');
+ const lowerPortrait=document.getElementById('lowerThirdPortrait');
  lowerName.textContent=s.lower_third_name||'';
  lowerTitle.textContent=s.lower_third_title||'';
+ lowerKicker.textContent=s.lower_third_kicker||'';
  lowerTitle.style.display=s.lower_third_title?'block':'none';
- lower.style.display='block';
+ lowerKicker.style.display=s.lower_third_kicker?'block':'none';
+ if(s.lower_third_portrait){
+   const portraitUrl='/lower-third-image?v='+encodeURIComponent(s.lower_third_portrait);
+   if(lowerPortrait.dataset.path!==portraitUrl){lowerPortrait.src=portraitUrl;lowerPortrait.dataset.path=portraitUrl}
+   lowerPortrait.style.display='block';
+ }else{lowerPortrait.style.display='none';lowerPortrait.removeAttribute('src');lowerPortrait.dataset.path=''}
+ lower.style.display='flex';
  lower.classList.toggle('visible',!!(s.lower_third_enabled && s.lower_third_name));
  lower.classList.toggle('bottom-right',s.lower_third_position==='bottom-right');
  lower.style.borderColor=s.accent||'#e32636';
