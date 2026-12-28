@@ -436,6 +436,8 @@ class TickerWindow(QMainWindow):
             self.lower_portrait_path = None
         self.lower_portrait_label.setText(os.path.basename(self.lower_portrait_path) if self.lower_portrait_path else "No portrait selected")
         restore_combo(self.lower_position, "lower_third/position")
+        restore_combo(self.lower_template, "lower_third/template")
+        restore_combo(self.lower_animation, "lower_third/animation")
         self._restore_lower_profiles()
         self.bold_text.setChecked(self.settings.value("ticker/bold", True, type=bool))
         self.logo_separator.setChecked(self.settings.value("ticker/logo_separator", False, type=bool))
@@ -480,6 +482,8 @@ class TickerWindow(QMainWindow):
         self.settings.setValue("lower_third/kicker", self.lower_kicker.text())
         self.settings.setValue("lower_third/portrait_path", self.lower_portrait_path or "")
         self.settings.setValue("lower_third/position", self.lower_position.currentData())
+        self.settings.setValue("lower_third/template", self.lower_template.currentData())
+        self.settings.setValue("lower_third/animation", self.lower_animation.currentData())
         for key, value in self.colors.items():
             self.settings.setValue("ticker/color_" + key, value)
         self.settings.setValue("obs/host", self.host.text())
