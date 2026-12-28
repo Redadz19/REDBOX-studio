@@ -311,6 +311,21 @@ class TickerWindow(QMainWindow):
         self.lower_position.currentIndexChanged.connect(self.publish_state)
         lower_form.addRow("Screen position", self.lower_position)
 
+        self.lower_template = QComboBox()
+        self.lower_template.addItem("Guest — classic nameplate", "guest")
+        self.lower_template.addItem("Reporter — field report", "reporter")
+        self.lower_template.addItem("Presenter — studio", "presenter")
+        self.lower_template.addItem("Analyst — compact", "analyst")
+        self.lower_template.currentIndexChanged.connect(self.publish_state)
+        lower_form.addRow("Graphic template", self.lower_template)
+
+        self.lower_animation = QComboBox()
+        self.lower_animation.addItem("Slide in / out", "slide")
+        self.lower_animation.addItem("Fade in / out", "fade")
+        self.lower_animation.addItem("Quick rise", "rise")
+        self.lower_animation.currentIndexChanged.connect(self.publish_state)
+        lower_form.addRow("Entrance animation", self.lower_animation)
+
         self.lower_profiles = {}
         self.lower_preset_combo = QComboBox()
         self.lower_preset_combo.addItem("Select saved profile…", "")
@@ -509,6 +524,8 @@ class TickerWindow(QMainWindow):
             lower_third_kicker=self.lower_kicker.text().strip(),
             lower_third_portrait=self.lower_portrait_path,
             lower_third_position=self.lower_position.currentData(),
+            lower_third_template=self.lower_template.currentData(),
+            lower_third_animation=self.lower_animation.currentData(),
         )
         self._save_settings()
         self.update_preview()
@@ -653,6 +670,8 @@ class TickerWindow(QMainWindow):
             "kicker": self.lower_kicker.text().strip(),
             "portrait_path": self.lower_portrait_path or "",
             "position": self.lower_position.currentData() or "bottom-left",
+            "template": self.lower_template.currentData() or "guest",
+            "animation": self.lower_animation.currentData() or "slide",
         }
 
     def save_lower_profile(self):
@@ -686,6 +705,10 @@ class TickerWindow(QMainWindow):
         self.lower_portrait_label.setText(os.path.basename(self.lower_portrait_path) if self.lower_portrait_path else "No portrait selected")
         position = self.lower_position.findData(profile.get("position", "bottom-left"))
         self.lower_position.setCurrentIndex(position if position >= 0 else 0)
+        template = self.lower_template.findData(profile.get("template", "guest"))
+        self.lower_template.setCurrentIndex(template if template >= 0 else 0)
+        animation = self.lower_animation.findData(profile.get("animation", "slide"))
+        self.lower_animation.setCurrentIndex(animation if animation >= 0 else 0)
         self.publish_state()
 
     def delete_lower_profile(self):
