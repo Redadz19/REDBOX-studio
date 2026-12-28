@@ -287,6 +287,23 @@ class TickerWindow(QMainWindow):
         self.lower_title.setPlaceholderText("Role, title or location")
         self.lower_title.textChanged.connect(self.publish_state)
         lower_form.addRow("Second line", self.lower_title)
+        self.lower_kicker = QLineEdit()
+        self.lower_kicker.setPlaceholderText("Optional third line / programme")
+        self.lower_kicker.textChanged.connect(self.publish_state)
+        lower_form.addRow("Third line", self.lower_kicker)
+        self.lower_portrait_path = None
+        portrait_row = QHBoxLayout()
+        choose_portrait = QPushButton("IMPORT PORTRAIT")
+        clear_portrait = QPushButton("CLEAR")
+        choose_portrait.clicked.connect(self.choose_lower_portrait)
+        clear_portrait.clicked.connect(self.clear_lower_portrait)
+        portrait_row.addWidget(choose_portrait)
+        portrait_row.addWidget(clear_portrait)
+        lower_form.addRow("Portrait image", portrait_row)
+        self.lower_portrait_label = QLabel("No portrait selected")
+        self.lower_portrait_label.setObjectName("muted")
+        self.lower_portrait_label.setWordWrap(True)
+        lower_form.addRow("Selected portrait", self.lower_portrait_label)
         self.lower_position = QComboBox()
         self.lower_position.addItem("Bottom left", "bottom-left")
         self.lower_position.addItem("Bottom right", "bottom-right")
@@ -379,6 +396,11 @@ class TickerWindow(QMainWindow):
         self.lower_enabled.setChecked(self.settings.value("lower_third/enabled", False, type=bool))
         self.lower_name.setText(self.settings.value("lower_third/name", ""))
         self.lower_title.setText(self.settings.value("lower_third/title", ""))
+        self.lower_kicker.setText(self.settings.value("lower_third/kicker", ""))
+        self.lower_portrait_path = self.settings.value("lower_third/portrait_path", None) or None
+        if self.lower_portrait_path and not os.path.isfile(self.lower_portrait_path):
+            self.lower_portrait_path = None
+        self.lower_portrait_label.setText(os.path.basename(self.lower_portrait_path) if self.lower_portrait_path else "No portrait selected")
         restore_combo(self.lower_position, "lower_third/position")
         self.bold_text.setChecked(self.settings.value("ticker/bold", True, type=bool))
         self.logo_separator.setChecked(self.settings.value("ticker/logo_separator", False, type=bool))
@@ -420,6 +442,8 @@ class TickerWindow(QMainWindow):
         self.settings.setValue("lower_third/enabled", self.lower_enabled.isChecked())
         self.settings.setValue("lower_third/name", self.lower_name.text())
         self.settings.setValue("lower_third/title", self.lower_title.text())
+        self.settings.setValue("lower_third/kicker", self.lower_kicker.text())
+        self.settings.setValue("lower_third/portrait_path", self.lower_portrait_path or "")
         self.settings.setValue("lower_third/position", self.lower_position.currentData())
         for key, value in self.colors.items():
             self.settings.setValue("ticker/color_" + key, value)
@@ -462,6 +486,8 @@ class TickerWindow(QMainWindow):
             lower_third_enabled=self.lower_enabled.isChecked(),
             lower_third_name=self.lower_name.text().strip(),
             lower_third_title=self.lower_title.text().strip(),
+            lower_third_kicker=self.lower_kicker.text().strip(),
+            lower_third_portrait=self.lower_portrait_path,
             lower_third_position=self.lower_position.currentData(),
         )
         self._save_settings()
@@ -579,6 +605,21 @@ class TickerWindow(QMainWindow):
         self.status_image_path = None
         self.status_image_label.setText("No status image selected")
         self.status_mode.setCurrentIndex(self.status_mode.findData("text"))
+        self.publish_state()
+
+    def choose_lower_portrait(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select lower-third portrait", "",
+            "Images (*.png *.jpg *.jpeg *.bmp *.webp)"
+        )
+        if path:
+            self.lower_portrait_path = path
+            self.lower_portrait_label.setText(os.path.basename(path))
+            self.publish_state()
+
+    def clear_lower_portrait(self):
+        self.lower_portrait_path = None
+        self.lower_portrait_label.setText("No portrait selected")
         self.publish_state()
 
     def connect_obs(self):
