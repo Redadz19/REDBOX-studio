@@ -26,6 +26,7 @@ class TickerServer:
             "lower_third_enabled": False, "lower_third_name": "",
             "lower_third_title": "", "lower_third_kicker": "",
             "lower_third_portrait": None, "lower_third_position": "bottom-left",
+            "lower_third_template": "guest", "lower_third_animation": "slide",
         }
         self.httpd = None
         self.thread = None
@@ -119,6 +120,20 @@ body{font-family:Arial,"Segoe UI",sans-serif}
 #lowerThird{position:absolute;z-index:15;bottom:112px;left:48px;min-width:420px;max-width:min(820px,82vw);min-height:94px;padding:14px 24px 16px 22px;background:rgba(12,27,43,.94);border-left:7px solid #e32636;color:#fff;opacity:0;transform:translateY(18px);transition:opacity .28s ease,transform .28s ease;pointer-events:none;box-shadow:0 5px 22px rgba(0,0,0,.28);display:flex;align-items:center;gap:16px}
 #lowerThird.visible{opacity:1;transform:translateY(0)}
 #lowerThird.bottom-right{left:auto;right:48px;border-left:0;border-right:7px solid #e32636;text-align:right;flex-direction:row-reverse}
+/* Distinct broadcast-ready lower-third layouts. */
+#lowerThird.template-reporter{background:linear-gradient(105deg,rgba(8,31,48,.97),rgba(12,62,78,.94));border-radius:0 10px 10px 0;min-width:500px}
+#lowerThird.template-reporter #lowerThirdName{letter-spacing:.4px;text-transform:uppercase}
+#lowerThird.template-reporter #lowerThirdKicker{color:#66d9df;font-weight:800;text-transform:uppercase}
+#lowerThird.template-presenter{background:rgba(20,23,29,.96);border-left-width:12px;min-width:460px;box-shadow:0 8px 30px rgba(0,0,0,.42)}
+#lowerThird.template-presenter #lowerThirdName{font-size:34px}
+#lowerThird.template-presenter #lowerThirdTitle{color:#fff;opacity:.82}
+#lowerThird.template-analyst{background:rgba(245,247,250,.96);color:#18212c;border-left-width:5px;min-width:360px;min-height:78px;padding:10px 18px}
+#lowerThird.template-analyst #lowerThirdName{font-size:25px;color:#18212c}
+#lowerThird.template-analyst #lowerThirdTitle{font-size:16px;color:#465466}
+#lowerThird.template-analyst #lowerThirdKicker{color:#a52b35}
+#lowerThird.animation-fade{transform:none;transition:opacity .35s ease}
+#lowerThird.animation-rise{transform:translateY(34px);transition:opacity .2s ease,transform .2s cubic-bezier(.2,.8,.2,1)}
+#lowerThird.animation-rise.visible{transform:translateY(0)}
 #lowerThirdPortrait{display:none;width:76px;height:76px;object-fit:cover;border-radius:50%;border:2px solid rgba(255,255,255,.8);flex:0 0 auto}
 #lowerThirdCopy{min-width:0}
 #lowerThirdName{font-size:30px;font-weight:800;line-height:1.2}
@@ -162,6 +177,8 @@ function render(s){
  lower.style.display='flex';
  lower.classList.toggle('visible',!!(s.lower_third_enabled && s.lower_third_name));
  lower.classList.toggle('bottom-right',s.lower_third_position==='bottom-right');
+ ['guest','reporter','presenter','analyst'].forEach(v=>lower.classList.toggle('template-'+v,(s.lower_third_template||'guest')===v));
+ ['slide','fade','rise'].forEach(v=>lower.classList.toggle('animation-'+v,(s.lower_third_animation||'slide')===v));
  lower.style.borderColor=s.accent||'#e32636';
 
  bar.style.height=(s.height||76)+'px';
