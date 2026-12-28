@@ -1,3 +1,4 @@
+import json
 import os
 
 from PySide6.QtCore import Qt, QTimer, QSettings
@@ -309,6 +310,24 @@ class TickerWindow(QMainWindow):
         self.lower_position.addItem("Bottom right", "bottom-right")
         self.lower_position.currentIndexChanged.connect(self.publish_state)
         lower_form.addRow("Screen position", self.lower_position)
+
+        self.lower_profiles = {}
+        self.lower_preset_combo = QComboBox()
+        self.lower_preset_combo.addItem("Select saved profile…", "")
+        self.lower_preset_combo.currentIndexChanged.connect(self.load_lower_profile)
+        lower_form.addRow("Saved profiles", self.lower_preset_combo)
+        profile_actions = QHBoxLayout()
+        save_profile_btn = QPushButton("SAVE AS PROFILE")
+        load_profile_btn = QPushButton("LOAD SELECTED")
+        delete_profile_btn = QPushButton("DELETE PROFILE")
+        save_profile_btn.clicked.connect(self.save_lower_profile)
+        load_profile_btn.clicked.connect(self.load_selected_lower_profile)
+        delete_profile_btn.clicked.connect(self.delete_lower_profile)
+        profile_actions.addWidget(save_profile_btn)
+        profile_actions.addWidget(load_profile_btn)
+        profile_actions.addWidget(delete_profile_btn)
+        lower_form.addRow("Profile library", profile_actions)
+
         lower_actions = QHBoxLayout()
         self.lower_show_btn = QPushButton("SHOW LOWER THIRD")
         self.lower_show_btn.setObjectName("primary")
@@ -402,6 +421,7 @@ class TickerWindow(QMainWindow):
             self.lower_portrait_path = None
         self.lower_portrait_label.setText(os.path.basename(self.lower_portrait_path) if self.lower_portrait_path else "No portrait selected")
         restore_combo(self.lower_position, "lower_third/position")
+        self._restore_lower_profiles()
         self.bold_text.setChecked(self.settings.value("ticker/bold", True, type=bool))
         self.logo_separator.setChecked(self.settings.value("ticker/logo_separator", False, type=bool))
         self.status_text.setText(self.settings.value("ticker/status_text", self.status_value.currentData()))
@@ -606,6 +626,83 @@ class TickerWindow(QMainWindow):
         self.status_image_label.setText("No status image selected")
         self.status_mode.setCurrentIndex(self.status_mode.findData("text"))
         self.publish_state()
+
+    def _restore_lower_profiles(self):
+        raw = self.settings.value("lower_third/profiles", "{}")
+        try:
+            profiles = json.loads(raw) if isinstance(raw, str) else dict(raw or {})
+        except (TypeError, ValueError):
+            profiles = {}
+        self.lower_profiles = profiles if isinstance(profiles, dict) else {}
+        self.lower_preset_combo.blockSignals(True)
+        self.lower_preset_combo.clear()
+        self.lower_preset_combo.addItem("Select saved profile…", "")
+        for name in sorted(self.lower_profiles, key=str.casefold):
+            self.lower_preset_combo.addItem(name, name)
+        self.lower_preset_combo.setCurrentIndex(0)
+        self.lower_preset_combo.blockSignals(False)
+
+    def _save_lower_profiles(self):
+        self.settings.setValue("lower_third/profiles", json.dumps(self.lower_profiles, ensure_ascii=False))
+        self.settings.sync()
+
+    def _current_lower_profile(self):
+        return {
+            "name": self.lower_name.text().strip(),
+            "title": self.lower_title.text().strip(),
+            "kicker": self.lower_kicker.text().strip(),
+            "portrait_path": self.lower_portrait_path or "",
+            "position": self.lower_position.currentData() or "bottom-left",
+        }
+
+    def save_lower_profile(self):
+        name, ok = QInputDialog.getText(self, "Save lower-third profile", "Profile name:")
+        name = name.strip()
+        if not ok or not name:
+            return
+        self.lower_profiles[name] = self._current_lower_profile()
+        self._save_lower_profiles()
+        self._restore_lower_profiles()
+        index = self.lower_preset_combo.findData(name)
+        if index >= 0:
+            self.lower_preset_combo.setCurrentIndex(index)
+        QMessageBox.information(self, "Profile saved", f'"{name}" was saved to the lower-third profile library.')
+
+    def load_selected_lower_profile(self):
+        name = self.lower_preset_combo.currentData()
+        if name:
+            self.load_lower_profile(self.lower_preset_combo.currentIndex())
+
+    def load_lower_profile(self, index):
+        name = self.lower_preset_combo.itemData(index)
+        profile = self.lower_profiles.get(name) if name else None
+        if not isinstance(profile, dict):
+            return
+        self.lower_name.setText(str(profile.get("name", "")))
+        self.lower_title.setText(str(profile.get("title", "")))
+        self.lower_kicker.setText(str(profile.get("kicker", "")))
+        portrait = profile.get("portrait_path") or ""
+        self.lower_portrait_path = portrait if portrait and os.path.isfile(portrait) else None
+        self.lower_portrait_label.setText(os.path.basename(self.lower_portrait_path) if self.lower_portrait_path else "No portrait selected")
+        position = self.lower_position.findData(profile.get("position", "bottom-left"))
+        self.lower_position.setCurrentIndex(position if position >= 0 else 0)
+        self.publish_state()
+
+    def delete_lower_profile(self):
+        name = self.lower_preset_combo.currentData()
+        if not name or name not in self.lower_profiles:
+            QMessageBox.information(self, "Select a profile", "Choose a saved profile to delete.")
+            return
+        answer = QMessageBox.question(
+            self, "Delete lower-third profile",
+            f'Delete the saved profile "{name}"?',
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if answer != QMessageBox.Yes:
+            return
+        del self.lower_profiles[name]
+        self._save_lower_profiles()
+        self._restore_lower_profiles()
 
     def choose_lower_portrait(self):
         path, _ = QFileDialog.getOpenFileName(
