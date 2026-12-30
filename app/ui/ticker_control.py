@@ -194,6 +194,7 @@ class TickerControlWindow(QMainWindow):
         self.separator_text.setText(self.settings.value("ticker/separator_text", "◆"))
         self.separator_size.setValue(int(self.settings.value("ticker/separator_logo_size", 34)))
         self.breaking_text.setText(self.settings.value("ticker/breaking_text", ""))
+        self.sound_enabled.setChecked(self.settings.value("ticker/breaking_sound_enabled", True, type=bool))
 
     def publish(self, *_):
         items = [self.headlines.item(i).text().strip() for i in range(self.headlines.count())]
@@ -221,6 +222,7 @@ class TickerControlWindow(QMainWindow):
         self.settings.setValue("ticker/separator_logo_size", self.separator_size.value())
         self.settings.setValue("ticker/breaking_sound", self.sound_path or "")
         self.settings.setValue("ticker/breaking_text", self.breaking_text.text())
+        self.settings.setValue("ticker/breaking_sound_enabled", self.sound_enabled.isChecked())
         self.settings.sync()
 
     def choose_logo(self):
