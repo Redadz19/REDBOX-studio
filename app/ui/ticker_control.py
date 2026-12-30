@@ -329,4 +329,9 @@ class TickerControlWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.publish()
+        # The ticker control is the primary window and owns application
+        # shutdown for the shared overlay server.
+        self.server.stop()
+        self.obs.disconnect()
+        self.engine.obs.disconnect()
         super().closeEvent(event)
