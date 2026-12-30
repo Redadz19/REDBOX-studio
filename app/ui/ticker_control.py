@@ -1,0 +1,301 @@
+import os
+
+from PySide6.QtCore import Qt, QSettings
+from PySide6.QtWidgets import (
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QListWidget, QLineEdit, QFileDialog, QMessageBox, QInputDialog,
+    QGroupBox, QFormLayout, QComboBox, QSpinBox, QCheckBox
+)
+
+
+class TickerControlWindow(QMainWindow):
+    """Dedicated on-air controls for channel branding, ticker playlist and breaking news."""
+
+    def __init__(self, engine_window):
+        super().__init__()
+        self.engine = engine_window
+        self.server = engine_window.server
+        self.obs = engine_window.obs
+        self.settings = QSettings("Redadz19", "REDBOX-studio")
+        self.setWindowTitle("REDBOX studio — News Ticker Control")
+        self.resize(980, 760)
+        self.setMinimumSize(760, 620)
+        self.setStyleSheet(engine_window.styleSheet())
+
+        root = QWidget()
+        self.setCentralWidget(root)
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
+
+        header = QHBoxLayout()
+        title = QLabel("REDBOX  /  NEWS TICKER CONTROL")
+        title.setStyleSheet("color:#ff454f;font-size:20pt;font-weight:900")
+        header.addWidget(title)
+        header.addStretch()
+        self.obs_label = QLabel("OBS: DISCONNECTED")
+        self.obs_label.setStyleSheet("color:#9ba1ac;font-weight:800")
+        header.addWidget(self.obs_label)
+        layout.addLayout(header)
+
+        connection = QGroupBox("OBS CONNECTION")
+        form = QFormLayout(connection)
+        self.host = QLineEdit(self.settings.value("obs/host", "127.0.0.1"))
+        self.port = QLineEdit(self.settings.value("obs/port", "4455"))
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.Password)
+        self.password.setPlaceholderText("WebSocket password")
+        connect = QPushButton("CONNECT")
+        connect.clicked.connect(self.connect_obs)
+        row = QHBoxLayout()
+        row.addWidget(self.host)
+        row.addWidget(self.port)
+        row.addWidget(self.password, 2)
+        row.addWidget(connect)
+        form.addRow("Host / Port / Password", row)
+        layout.addWidget(connection)
+
+        brand = QGroupBox("CHANNEL BRANDING")
+        brand_form = QFormLayout(brand)
+        logo_row = QHBoxLayout()
+        self.logo_label = QLabel("No logo selected")
+        self.logo_label.setObjectName("muted")
+        choose = QPushButton("SELECT CHANNEL LOGO")
+        clear = QPushButton("REMOVE")
+        choose.clicked.connect(self.choose_logo)
+        clear.clicked.connect(self.clear_logo)
+        logo_row.addWidget(choose)
+        logo_row.addWidget(clear)
+        logo_row.addWidget(self.logo_label, 1)
+        brand_form.addRow("Logo", logo_row)
+        self.logo_position = QComboBox()
+        for label, value in (("Top left", "top-left"), ("Top right", "top-right"),
+                             ("Bottom left", "bottom-left"), ("Bottom right", "bottom-right")):
+            self.logo_position.addItem(label, value)
+        self.logo_position.currentIndexChanged.connect(self.publish)
+        brand_form.addRow("Logo position", self.logo_position)
+        self.logo_separator = QCheckBox("Use channel logo as headline separator")
+        self.logo_separator.toggled.connect(self.publish)
+        brand_form.addRow("Headline separator", self.logo_separator)
+        self.separator_text = QLineEdit("◆")
+        self.separator_text.textChanged.connect(self.publish)
+        brand_form.addRow("Text / symbol separator", self.separator_text)
+        self.separator_size = QSpinBox()
+        self.separator_size.setRange(12, 100)
+        self.separator_size.setValue(34)
+        self.separator_size.valueChanged.connect(self.publish)
+        brand_form.addRow("Separator logo size", self.separator_size)
+        layout.addWidget(brand)
+
+        playlist = QGroupBox("NEWS PLAYLIST")
+        pl = QVBoxLayout(playlist)
+        self.headlines = QListWidget()
+        self.headlines.setAlternatingRowColors(True)
+        pl.addWidget(self.headlines, 1)
+        actions = QHBoxLayout()
+        for label, callback in (("+ ADD", self.add_headline), ("EDIT", self.edit_headline),
+                                ("DELETE", self.delete_headline), ("MOVE UP", lambda: self.move(-1)),
+                                ("MOVE DOWN", lambda: self.move(1))):
+            b = QPushButton(label)
+            b.clicked.connect(callback)
+            actions.addWidget(b)
+        pl.addLayout(actions)
+        layout.addWidget(playlist, 1)
+
+        breaking = QGroupBox("BREAKING NEWS — PRIORITY OVERRIDE")
+        bf = QFormLayout(breaking)
+        self.breaking_text = QLineEdit()
+        self.breaking_text.setPlaceholderText("Enter the breaking news headline")
+        bf.addRow("Breaking headline", self.breaking_text)
+        sound_row = QHBoxLayout()
+        self.sound_label = QLabel("No alert sound selected")
+        self.sound_label.setObjectName("muted")
+        sound_btn = QPushButton("SELECT ALERT SOUND")
+        clear_sound = QPushButton("CLEAR")
+        sound_btn.clicked.connect(self.choose_sound)
+        clear_sound.clicked.connect(self.clear_sound)
+        sound_row.addWidget(sound_btn)
+        sound_row.addWidget(clear_sound)
+        sound_row.addWidget(self.sound_label, 1)
+        bf.addRow("Audio alert", sound_row)
+        self.sound_enabled = QCheckBox("Play selected sound when breaking news starts")
+        self.sound_enabled.setChecked(True)
+        self.sound_enabled.toggled.connect(self.publish)
+        bf.addRow("Sound", self.sound_enabled)
+        buttons = QHBoxLayout()
+        self.start_breaking = QPushButton("ON AIR — BREAKING NEWS")
+        self.start_breaking.setObjectName("primary")
+        self.start_breaking.clicked.connect(self.start_breaking_news)
+        self.stop_breaking = QPushButton("END BREAKING NEWS / RESUME TICKER")
+        self.stop_breaking.clicked.connect(self.stop_breaking_news)
+        buttons.addWidget(self.start_breaking)
+        buttons.addWidget(self.stop_breaking)
+        bf.addRow("On-air control", buttons)
+        self.breaking_status = QLabel("NORMAL TICKER")
+        self.breaking_status.setStyleSheet("color:#51d18a;font-weight:800")
+        bf.addRow("Current state", self.breaking_status)
+        layout.addWidget(breaking)
+
+        footer = QHBoxLayout()
+        self.advanced = QPushButton("OPEN ADVANCED GRAPHICS / LOWER THIRD")
+        self.advanced.clicked.connect(self.engine.showNormal)
+        footer.addWidget(self.advanced)
+        footer.addStretch()
+        add_obs = QPushButton("ADD TICKER TO OBS SCENE")
+        add_obs.clicked.connect(self.add_to_obs)
+        footer.addWidget(add_obs)
+        layout.addLayout(footer)
+
+        self.logo_path = self.settings.value("ticker/logo", None)
+        self.sound_path = self.settings.value("ticker/breaking_sound", None)
+        self._load_playlist()
+        self._load_state()
+        self.publish()
+
+    def _load_playlist(self):
+        headlines = self.settings.value("ticker/headlines", ["Welcome to REDBOX studio"])
+        if isinstance(headlines, str):
+            headlines = [headlines]
+        self.headlines.addItems([str(x) for x in headlines])
+
+    def _load_state(self):
+        if self.logo_path and os.path.isfile(self.logo_path):
+            self.logo_label.setText(os.path.basename(self.logo_path))
+        else:
+            self.logo_path = None
+        if self.sound_path and os.path.isfile(self.sound_path):
+            self.sound_label.setText(os.path.basename(self.sound_path))
+        else:
+            self.sound_path = None
+        pos = self.settings.value("ticker/logo_position", "top-right")
+        self.logo_position.setCurrentIndex(max(0, self.logo_position.findData(pos)))
+        self.logo_separator.setChecked(self.settings.value("ticker/logo_separator", False, type=bool))
+        self.separator_text.setText(self.settings.value("ticker/separator_text", "◆"))
+        self.separator_size.setValue(int(self.settings.value("ticker/separator_logo_size", 34)))
+        self.breaking_text.setText(self.settings.value("ticker/breaking_text", ""))
+
+    def publish(self, *_):
+        items = [self.headlines.item(i).text().strip() for i in range(self.headlines.count())]
+        self.server.update(
+            headlines=[x for x in items if x],
+            logo=self.logo_path,
+            logo_position=self.logo_position.currentData(),
+            logo_separator=self.logo_separator.isChecked(),
+            separator_text=self.separator_text.text() or "◆",
+            separator_logo_size=self.separator_size.value(),
+            breaking_sound=self.sound_path,
+            breaking_sound_enabled=self.sound_enabled.isChecked(),
+        )
+        self.settings.setValue("ticker/headlines", items)
+        self.settings.setValue("ticker/logo", self.logo_path or "")
+        self.settings.setValue("ticker/logo_position", self.logo_position.currentData())
+        self.settings.setValue("ticker/logo_separator", self.logo_separator.isChecked())
+        self.settings.setValue("ticker/separator_text", self.separator_text.text())
+        self.settings.setValue("ticker/separator_logo_size", self.separator_size.value())
+        self.settings.setValue("ticker/breaking_sound", self.sound_path or "")
+        self.settings.setValue("ticker/breaking_text", self.breaking_text.text())
+        self.settings.sync()
+
+    def choose_logo(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select channel logo", "", "Images (*.png *.jpg *.jpeg *.webp)")
+        if path:
+            self.logo_path = path
+            self.logo_label.setText(os.path.basename(path))
+            self.publish()
+
+    def clear_logo(self):
+        self.logo_path = None
+        self.logo_label.setText("No logo selected")
+        self.publish()
+
+    def choose_sound(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select breaking-news sound", "", "Audio (*.wav *.mp3 *.ogg *.aac)")
+        if path:
+            self.sound_path = path
+            self.sound_label.setText(os.path.basename(path))
+            self.publish()
+
+    def clear_sound(self):
+        self.sound_path = None
+        self.sound_label.setText("No alert sound selected")
+        self.publish()
+
+    def add_headline(self):
+        value, ok = QInputDialog.getText(self, "Add headline", "News headline:")
+        if ok and value.strip():
+            self.headlines.addItem(value.strip())
+            self.publish()
+
+    def edit_headline(self):
+        item = self.headlines.currentItem()
+        if not item:
+            return
+        value, ok = QInputDialog.getText(self, "Edit headline", "News headline:", text=item.text())
+        if ok and value.strip():
+            item.setText(value.strip())
+            self.publish()
+
+    def delete_headline(self):
+        row = self.headlines.currentRow()
+        if row >= 0:
+            self.headlines.takeItem(row)
+            self.publish()
+
+    def move(self, delta):
+        row = self.headlines.currentRow()
+        target = row + delta
+        if row < 0 or target < 0 or target >= self.headlines.count():
+            return
+        item = self.headlines.takeItem(row)
+        self.headlines.insertItem(target, item)
+        self.headlines.setCurrentRow(target)
+        self.publish()
+
+    def connect_obs(self):
+        try:
+            self.obs.connect(self.host.text().strip(), int(self.port.text().strip()), self.password.text())
+            self.obs_label.setText("OBS: CONNECTED")
+            self.obs_label.setStyleSheet("color:#51d18a;font-weight:800")
+        except Exception as exc:
+            QMessageBox.warning(self, "OBS connection failed", str(exc))
+
+    def add_to_obs(self):
+        if not self.obs.connected:
+            QMessageBox.information(self, "Connect OBS", "Connect to OBS Studio first.")
+            return
+        try:
+            scenes = self.obs.get_scenes()
+            scene, ok = QInputDialog.getItem(self, "Select scene", "Add ticker to scene:", scenes, 0, False)
+            if not ok or not scene:
+                return
+            name, ok = QInputDialog.getText(self, "Ticker source name", "Source name:", text="REDBOX News Ticker")
+            if not ok or not name.strip():
+                return
+            self.obs.add_input(scene, name.strip(), "browser_source", {
+                "url": self.server.url, "width": 1920, "height": 1080,
+                "fps": 30, "shutdown": False, "restart_when_active": False
+            })
+            QMessageBox.information(self, "Ticker added", f"News ticker added to scene: {scene}")
+        except Exception as exc:
+            QMessageBox.warning(self, "Could not add ticker", str(exc))
+
+    def start_breaking_news(self):
+        text = self.breaking_text.text().strip()
+        if not text:
+            QMessageBox.information(self, "Breaking news", "Enter the breaking-news headline first.")
+            return
+        self.publish()
+        self.server.update(breaking_news_active=True, breaking_news_text=text)
+        self.breaking_status.setText("BREAKING NEWS — ON AIR")
+        self.breaking_status.setStyleSheet("color:#ff5965;font-weight:900")
+        self.start_breaking.setEnabled(False)
+
+    def stop_breaking_news(self):
+        self.server.update(breaking_news_active=False, breaking_news_text="")
+        self.breaking_status.setText("NORMAL TICKER")
+        self.breaking_status.setStyleSheet("color:#51d18a;font-weight:800")
+        self.start_breaking.setEnabled(True)
+
+    def closeEvent(self, event):
+        self.publish()
+        super().closeEvent(event)
