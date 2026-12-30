@@ -40,9 +40,10 @@ class ObsController:
         self._require().remove_scene_item(scene_name, item_id)
 
     def add_input(self, scene_name, name, kind, settings):
-        return self._require().create_input(
-            scene_name, name, kind, settings, scene_item_enabled=True
-        )
+        # obsws-python 1.7.x create_input() does not accept the optional
+        # scene_item_enabled keyword. OBS creates the scene item enabled by
+        # default, so use the compatible four-argument call.
+        return self._require().create_input(scene_name, name, kind, settings)
 
     def get_inputs(self):
         return self._require().get_input_list().inputs
