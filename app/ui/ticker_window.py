@@ -440,6 +440,10 @@ class TickerWindow(QMainWindow):
         conn.hide()
         headlines_box.hide()
         preview.hide()
+        speed_row_label = form.labelForField(speed_row)
+        if speed_row_label:
+            speed_row_label.hide()
+        self.speed_label.hide()
         for field in (
             self.preset, self.label_text, self.font_family, self.font_size,
             self.bold_text, self.direction, self.speed, self.height,
