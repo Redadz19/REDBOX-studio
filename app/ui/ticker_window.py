@@ -154,6 +154,20 @@ class TickerWindow(QMainWindow):
         self.direction.currentIndexChanged.connect(self.publish_state)
         form.addRow("Scroll direction", self.direction)
 
+        self.lower_text_direction = QComboBox()
+        self.lower_text_direction.addItem("Auto-detect (recommended)", "auto")
+        self.lower_text_direction.addItem("Right to left (RTL)", "rtl")
+        self.lower_text_direction.addItem("Left to right (LTR)", "ltr")
+        self.lower_text_direction.currentIndexChanged.connect(self.publish_state)
+        form.addRow("Lower-third text direction", self.lower_text_direction)
+
+        self.number_style = QComboBox()
+        self.number_style.addItem("Western digits (123)", "latn")
+        self.number_style.addItem("Arabic-Indic digits (١٢٣)", "arab")
+        self.number_style.addItem("Eastern Arabic digits (۱۲۳)", "arabext")
+        self.number_style.currentIndexChanged.connect(self.publish_state)
+        form.addRow("Digit display", self.number_style)
+
         speed_row = QHBoxLayout()
         self.speed = QSlider(Qt.Horizontal)
         self.speed.setRange(40, 500)
@@ -424,6 +438,8 @@ class TickerWindow(QMainWindow):
         ):
             widget.setValue(int(self.settings.value("ticker/" + key, widget.value())))
         restore_combo(self.direction, "ticker/direction")
+        restore_combo(self.lower_text_direction, "ticker/lower_text_direction")
+        restore_combo(self.number_style, "ticker/number_style")
         restore_combo(self.logo_position, "ticker/logo_position")
         restore_combo(self.status_value, "ticker/status_value")
         restore_combo(self.status_mode, "ticker/status_mode")
@@ -466,6 +482,8 @@ class TickerWindow(QMainWindow):
         self.settings.setValue("ticker/height", self.height.value())
         self.settings.setValue("ticker/speed", self.speed.value())
         self.settings.setValue("ticker/direction", self.direction.currentData())
+        self.settings.setValue("ticker/lower_text_direction", self.lower_text_direction.currentData())
+        self.settings.setValue("ticker/number_style", self.number_style.currentData())
         self.settings.setValue("ticker/bold", self.bold_text.isChecked())
         self.settings.setValue("ticker/logo_path", self.logo_path or "")
         self.settings.setValue("ticker/logo_position", self.logo_position.currentData())
@@ -505,6 +523,8 @@ class TickerWindow(QMainWindow):
             headlines=self.current_headlines(),
             speed=self.speed.value(),
             direction=self.direction.currentData(),
+            lower_third_text_direction=self.lower_text_direction.currentData(),
+            number_style=self.number_style.currentData(),
             logo=self.logo_path,
             height=self.height.value(),
             background=self.colors["background"],
