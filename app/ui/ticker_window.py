@@ -915,7 +915,8 @@ class TickerWindow(QMainWindow):
         self.url_label.setText("Overlay URL copied: " + self.server.url)
 
     def closeEvent(self, event):
+        # This is a secondary editor window. Closing it must not stop the
+        # shared overlay server used by the dedicated ticker control window.
         self._save_settings()
-        self.server.stop()
-        self.obs.disconnect()
-        super().closeEvent(event)
+        self.hide()
+        event.ignore()
