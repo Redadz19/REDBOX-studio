@@ -20,7 +20,8 @@ class TickerServer:
             "label_text": "LATEST NEWS", "font_family": "Arial",
             "font_size": 30, "bold": True,
             "logo_separator": False, "separator_logo_size": 34,
-            "logo_position": "top-right",
+            "logo_position": "top-right", "logo_x": 24, "logo_y": 24,
+            "logo_width": 180, "logo_height": 110, "separator_image": None,
             "status_value": "LIVE", "status_text": "LIVE", "status_mode": "text",
             "status_image": None, "status_image_height": 54,
             "lower_third_enabled": False, "lower_third_name": "",
@@ -61,8 +62,8 @@ class TickerServer:
                     self._send(200, OVERLAY_HTML, "text/html; charset=utf-8")
                 elif path == "/state":
                     self._send(200, json.dumps(owner.state, ensure_ascii=False), "application/json; charset=utf-8")
-                elif path in ("/logo", "/status-image", "/lower-third-image", "/breaking-audio"):
-                    key = {"/logo": "logo", "/status-image": "status_image",
+                elif path in ("/logo", "/separator-image", "/status-image", "/lower-third-image", "/breaking-audio"):
+                    key = {"/logo": "logo", "/separator-image": "separator_image", "/status-image": "status_image",
                            "/lower-third-image": "lower_third_portrait",
                            "/breaking-audio": "breaking_sound"}[path]
                     image_path = owner.state.get(key)
@@ -117,9 +118,10 @@ OVERLAY_HTML = r"""<!doctype html>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
 body{font-family:Arial,"Segoe UI",sans-serif;unicode-bidi:plaintext}
+#bar,#label,#status,#track,#breakingNews,#lowerThird{font-family:var(--broadcast-font,Arial,"Segoe UI",sans-serif)}
 #bar{position:absolute;left:0;right:0;bottom:0;height:76px;background:#171a20;color:#fff;display:flex;align-items:stretch;overflow:hidden;border-top:3px solid #e32636}
 #cornerLogo{display:none;position:absolute;z-index:20;width:180px;height:110px;align-items:center;justify-content:center;padding:8px;pointer-events:none}
-#cornerLogo img{max-width:100%;max-height:100%;object-fit:contain}
+#cornerLogo img{width:100%;height:100%;object-fit:contain}
 #status{display:none;flex:0 0 auto;align-items:center;justify-content:center;padding:0 18px;background:#c51f2b;color:#fff;font-weight:900;letter-spacing:1px;z-index:2;white-space:nowrap}
 #status img{display:block;max-width:220px;object-fit:contain}
 #lowerThird{position:absolute;z-index:15;bottom:112px;left:48px;min-width:420px;max-width:min(820px,82vw);min-height:94px;padding:14px 24px 16px 22px;background:rgba(12,27,43,.94);border-left:7px solid #e32636;color:#fff;opacity:0;transform:translateY(18px);transition:opacity .28s ease,transform .28s ease;pointer-events:none;box-shadow:0 5px 22px rgba(0,0,0,.28);display:flex;align-items:center;gap:16px}
@@ -216,6 +218,11 @@ function render(s){
  ['slide','fade','rise'].forEach(v=>lower.classList.toggle('animation-'+v,(s.lower_third_animation||'slide')===v));
  lower.style.borderColor=s.accent||'#e32636';
 
+ const family=(s.font_family||'Arial').replace(/[;{}]/g,'');
+ document.documentElement.style.setProperty('--broadcast-font','"'+family+'",Arial,"Segoe UI",sans-serif');
+ bar.style.fontFamily='"'+family+'",Arial,"Segoe UI",sans-serif';
+ breaking.style.fontFamily='"'+family+'",Arial,"Segoe UI",sans-serif';
+ lower.style.fontFamily='"'+family+'",Arial,"Segoe UI",sans-serif';
  bar.style.height=(s.height||76)+'px';
  bar.style.background=s.background||'#171a20';
  bar.style.color=s.text_color||'#fff';
@@ -234,8 +241,11 @@ function render(s){
      'top-right':{top:'24px',right:'24px',left:'auto',bottom:'auto'},
      'bottom-left':{bottom:'100px',left:'24px',top:'auto',right:'auto'},
      'bottom-right':{bottom:'100px',right:'24px',top:'auto',left:'auto'}};
-   const p=positions[s.logo_position]||positions['top-right'];
-   Object.assign(cornerLogo.style,p);
+   cornerLogo.style.top=(Number(s.logo_y)||0)+'px';
+   cornerLogo.style.left=(Number(s.logo_x)||0)+'px';
+   cornerLogo.style.right='auto';cornerLogo.style.bottom='auto';
+   cornerLogo.style.width=Math.max(1,Number(s.logo_width)||180)+'px';
+   cornerLogo.style.height=Math.max(1,Number(s.logo_height)||110)+'px';
    const logoUrl='/logo?v='+encodeURIComponent(s.logo);
    if(cornerLogoImage.dataset.path!==logoUrl){cornerLogoImage.src=logoUrl;cornerLogoImage.dataset.path=logoUrl}
  }else{cornerLogo.style.display='none';cornerLogoImage.removeAttribute('src');cornerLogoImage.dataset.path=''}
@@ -255,14 +265,14 @@ function render(s){
    status.style.padding='0 18px';
  }
  const headlines=(s.headlines||[]).filter(Boolean);
- const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_separator,s.separator_logo_size,s.separator_text,s.number_style]);
+ const signature=JSON.stringify([headlines,s.speed,s.direction,s.accent,s.text_color,s.font_family,s.font_size,s.bold,s.logo,s.logo_x,s.logo_y,s.logo_width,s.logo_height,s.separator_image,s.logo_separator,s.separator_logo_size,s.separator_text,s.number_style]);
  if(signature===lastSignature)return;lastSignature=signature;
  track.innerHTML='';
  const source=headlines.length?headlines:['Add headlines in REDBOX studio'];
  const appendSeparator=()=>{
-   if(s.logo_separator && s.logo){
+   if(s.logo_separator && s.separator_image){
      const sep=document.createElement('img');sep.className='logo-separator';
-     sep.alt='';sep.src='/logo?v='+encodeURIComponent(s.logo);
+     sep.alt='';sep.src='/separator-image?v='+encodeURIComponent(s.separator_image);
      sep.style.setProperty('--separator-size',Math.max(12,Number(s.separator_logo_size)||34)+'px');
      track.appendChild(sep);
    }else{
