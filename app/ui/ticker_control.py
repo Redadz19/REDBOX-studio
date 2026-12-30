@@ -4,8 +4,10 @@ from PySide6.QtCore import Qt, QSettings
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QLineEdit, QFileDialog, QMessageBox, QInputDialog,
-    QGroupBox, QFormLayout, QComboBox, QSpinBox, QCheckBox
+    QGroupBox, QFormLayout, QComboBox, QSpinBox, QCheckBox, QSlider,
+    QColorDialog
 )
+from PySide6.QtGui import QColor
 
 
 class TickerControlWindow(QMainWindow):
@@ -102,6 +104,25 @@ class TickerControlWindow(QMainWindow):
         pl.addLayout(actions)
         layout.addWidget(playlist, 1)
 
+        ticker = QGroupBox("TICKER PLAYBACK")
+        tf = QFormLayout(ticker)
+        self.label_text = QLineEdit(self.settings.value("ticker/label_text", "LATEST NEWS"))
+        self.label_text.textChanged.connect(self.publish)
+        tf.addRow("Ticker label", self.label_text)
+        self.speed = QSlider(Qt.Horizontal)
+        self.speed.setRange(40, 500)
+        self.speed.setValue(int(self.settings.value("ticker/speed", 120)))
+        self.speed.valueChanged.connect(self.publish)
+        tf.addRow("Scroll speed (px/s)", self.speed)
+        self.direction = QComboBox()
+        self.direction.addItem("Right to left (Arabic)", "rtl")
+        self.direction.addItem("Left to right", "ltr")
+        direction = self.direction.findData(self.settings.value("ticker/direction", "rtl"))
+        self.direction.setCurrentIndex(max(0, direction))
+        self.direction.currentIndexChanged.connect(self.publish)
+        tf.addRow("Scroll direction", self.direction)
+        layout.addWidget(ticker)
+
         breaking = QGroupBox("BREAKING NEWS — PRIORITY OVERRIDE")
         bf = QFormLayout(breaking)
         self.breaking_text = QLineEdit()
@@ -146,8 +167,8 @@ class TickerControlWindow(QMainWindow):
         footer.addWidget(add_obs)
         layout.addLayout(footer)
 
-        self.logo_path = self.settings.value("ticker/logo", None)
-        self.sound_path = self.settings.value("ticker/breaking_sound", None)
+        self.logo_path = self.settings.value("ticker/logo", None) or self.settings.value("ticker/logo_path", None)
+        self.sound_path = self.settings.value("ticker/breaking_sound", None) or self.settings.value("ticker/breaking_sound_path", None)
         self._load_playlist()
         self._load_state()
         self.publish()
@@ -178,6 +199,9 @@ class TickerControlWindow(QMainWindow):
         items = [self.headlines.item(i).text().strip() for i in range(self.headlines.count())]
         self.server.update(
             headlines=[x for x in items if x],
+            label_text=self.label_text.text().strip(),
+            speed=self.speed.value(),
+            direction=self.direction.currentData(),
             logo=self.logo_path,
             logo_position=self.logo_position.currentData(),
             logo_separator=self.logo_separator.isChecked(),
@@ -187,6 +211,9 @@ class TickerControlWindow(QMainWindow):
             breaking_sound_enabled=self.sound_enabled.isChecked(),
         )
         self.settings.setValue("ticker/headlines", items)
+        self.settings.setValue("ticker/label_text", self.label_text.text())
+        self.settings.setValue("ticker/speed", self.speed.value())
+        self.settings.setValue("ticker/direction", self.direction.currentData())
         self.settings.setValue("ticker/logo", self.logo_path or "")
         self.settings.setValue("ticker/logo_position", self.logo_position.currentData())
         self.settings.setValue("ticker/logo_separator", self.logo_separator.isChecked())
@@ -285,7 +312,9 @@ class TickerControlWindow(QMainWindow):
             QMessageBox.information(self, "Breaking news", "Enter the breaking-news headline first.")
             return
         self.publish()
-        self.server.update(breaking_news_active=True, breaking_news_text=text)
+        self.server.update(breaking_news_active=True, breaking_news_text=text,
+                           breaking_sound=self.sound_path,
+                           breaking_sound_enabled=self.sound_enabled.isChecked())
         self.breaking_status.setText("BREAKING NEWS — ON AIR")
         self.breaking_status.setStyleSheet("color:#ff5965;font-weight:900")
         self.start_breaking.setEnabled(False)
