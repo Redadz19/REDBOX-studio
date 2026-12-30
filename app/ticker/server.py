@@ -28,6 +28,9 @@ class TickerServer:
             "lower_third_portrait": None, "lower_third_position": "bottom-left",
             "lower_third_template": "guest", "lower_third_animation": "slide",
             "lower_third_text_direction": "auto", "number_style": "latn",
+            "separator_text": "◆", "breaking_news_active": False,
+            "breaking_news_text": "", "breaking_sound": None,
+            "breaking_sound_enabled": True,
         }
         self.httpd = None
         self.thread = None
@@ -58,9 +61,10 @@ class TickerServer:
                     self._send(200, OVERLAY_HTML, "text/html; charset=utf-8")
                 elif path == "/state":
                     self._send(200, json.dumps(owner.state, ensure_ascii=False), "application/json; charset=utf-8")
-                elif path in ("/logo", "/status-image", "/lower-third-image"):
+                elif path in ("/logo", "/status-image", "/lower-third-image", "/breaking-audio"):
                     key = {"/logo": "logo", "/status-image": "status_image",
-                           "/lower-third-image": "lower_third_portrait"}[path]
+                           "/lower-third-image": "lower_third_portrait",
+                           "/breaking-audio": "breaking_sound"}[path]
                     image_path = owner.state.get(key)
                     if not image_path or not Path(image_path).is_file():
                         self.send_error(404)
@@ -141,6 +145,11 @@ body{font-family:Arial,"Segoe UI",sans-serif;unicode-bidi:plaintext}
 #lowerThirdTitle{font-size:19px;margin-top:5px;color:#d5e2ee;line-height:1.25}
 #lowerThirdKicker{font-size:14px;margin-top:5px;color:#ffbdc2;line-height:1.2;letter-spacing:.3px}
 
+#breakingNews{display:none;position:absolute;left:0;right:0;bottom:0;min-height:112px;z-index:30;background:linear-gradient(100deg,#9d101b,#e32636 55%,#a9101b);border-top:5px solid #fff;box-shadow:0 -8px 28px rgba(0,0,0,.32);align-items:center;gap:28px;padding:18px 4vw;color:#fff;font-size:clamp(26px,3vw,48px);font-weight:900;text-shadow:0 2px 3px rgba(0,0,0,.25)}
+#breakingNews.active{display:flex;animation:breakingIn .22s ease-out}
+.breaking-tag{background:#fff;color:#c31828;padding:10px 18px;font-size:.62em;white-space:nowrap;letter-spacing:.5px}
+#breakingText{unicode-bidi:plaintext;direction:auto}
+@keyframes breakingIn{from{transform:translateY(18px);opacity:.4}to{transform:translateY(0);opacity:1}}
 #label{flex:0 0 auto;display:flex;align-items:center;padding:0 22px;background:#e32636;color:#fff;font-weight:800;letter-spacing:.5px;z-index:2;white-space:nowrap}
 #viewport{position:relative;flex:1;overflow:hidden;display:flex;align-items:center}
 #track{position:absolute;white-space:nowrap;display:inline-flex;align-items:center;gap:48px;will-change:transform}
@@ -153,6 +162,8 @@ body{font-family:Arial,"Segoe UI",sans-serif;unicode-bidi:plaintext}
 <body>
 <div id="cornerLogo"><img id="cornerLogoImage"></div>
 <div id="lowerThird"><img id="lowerThirdPortrait" alt=""><div id="lowerThirdCopy"><div id="lowerThirdName"></div><div id="lowerThirdTitle"></div><div id="lowerThirdKicker"></div></div></div>
+<div id="breakingNews" aria-live="assertive"><span class="breaking-tag">BREAKING NEWS</span><span id="breakingText"></span></div>
+<audio id="breakingAudio" preload="auto"></audio>
 <div id="bar"><div id="label">LATEST NEWS</div><div id="status"></div><div id="viewport"><div id="track"></div></div></div>
 <script>
 let lastSignature="";
@@ -162,8 +173,23 @@ function formatDigits(value,style){
  if(style==='arabext')return text.replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
  return text;
 }
+let wasBreaking=false;
 function render(s){
  const bar=document.getElementById('bar'),track=document.getElementById('track');
+ const breaking=document.getElementById('breakingNews');
+ const breakingText=document.getElementById('breakingText');
+ const audio=document.getElementById('breakingAudio');
+ const isBreaking=!!s.breaking_news_active && !!s.breaking_news_text;
+ breakingText.textContent=formatDigits(s.breaking_news_text||'',s.number_style);
+ breaking.classList.toggle('active',isBreaking);
+ bar.style.display=isBreaking?'none':'flex';
+ const soundUrl=s.breaking_sound?'/breaking-audio?v='+encodeURIComponent(s.breaking_sound):'';
+ if(isBreaking && !wasBreaking && s.breaking_sound_enabled && soundUrl){
+   if(audio.dataset.path!==soundUrl){audio.src=soundUrl;audio.dataset.path=soundUrl}
+   audio.currentTime=0;audio.play().catch(()=>{});
+ }
+ if(!isBreaking && wasBreaking){audio.pause();audio.currentTime=0}
+ wasBreaking=isBreaking;
  const cornerLogo=document.getElementById('cornerLogo'),cornerLogoImage=document.getElementById('cornerLogoImage');
  const label=document.getElementById('label'),status=document.getElementById('status');
  const lower=document.getElementById('lowerThird');
@@ -240,7 +266,7 @@ function render(s){
      sep.style.setProperty('--separator-size',Math.max(12,Number(s.separator_logo_size)||34)+'px');
      track.appendChild(sep);
    }else{
-     const sep=document.createElement('span');sep.className='dot';sep.textContent='◆';track.appendChild(sep);
+     const sep=document.createElement('span');sep.className='dot';sep.textContent=s.separator_text||'◆';track.appendChild(sep);
    }
  };
  for(let repeat=0;repeat<4;repeat++)source.forEach((t,index)=>{
