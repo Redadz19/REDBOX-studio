@@ -62,6 +62,8 @@ class TickerWindow(QMainWindow):
         self.settings = QSettings("Redadz19", "REDBOX-studio")
         self.logo_path = None
         self.status_image_path = None
+        self.breaking_sound_path = None
+        self.breaking_active = False
         self.colors = {"background": "#171a20", "accent": "#e32636", "text_color": "#ffffff"}
         self.setStyleSheet(STYLE)
 
@@ -282,6 +284,43 @@ class TickerWindow(QMainWindow):
         self.status_box_size.valueChanged.connect(self.publish_state)
         status_form.addRow("Status image height", self.status_box_size)
         design.addWidget(status_box)
+
+        breaking_box = QGroupBox("BREAKING NEWS — MANUAL CONTROL")
+        breaking_form = QFormLayout(breaking_box)
+        self.breaking_text = QLineEdit()
+        self.breaking_text.setPlaceholderText("Enter the breaking-news headline")
+        self.breaking_text.textChanged.connect(self.publish_state)
+        breaking_form.addRow("Breaking headline", self.breaking_text)
+        sound_row = QHBoxLayout()
+        choose_breaking_sound = QPushButton("SELECT ALERT SOUND")
+        clear_breaking_sound = QPushButton("CLEAR")
+        choose_breaking_sound.clicked.connect(self.choose_breaking_sound)
+        clear_breaking_sound.clicked.connect(self.clear_breaking_sound)
+        sound_row.addWidget(choose_breaking_sound)
+        sound_row.addWidget(clear_breaking_sound)
+        breaking_form.addRow("Audio alert", sound_row)
+        self.breaking_sound_label = QLabel("No alert sound selected")
+        self.breaking_sound_label.setObjectName("muted")
+        self.breaking_sound_label.setWordWrap(True)
+        breaking_form.addRow("Selected audio", self.breaking_sound_label)
+        self.breaking_sound_enabled = QCheckBox("Play alert sound when breaking news starts")
+        self.breaking_sound_enabled.setChecked(True)
+        self.breaking_sound_enabled.toggled.connect(self.publish_state)
+        breaking_form.addRow("Sound behavior", self.breaking_sound_enabled)
+        breaking_actions = QHBoxLayout()
+        self.breaking_start_btn = QPushButton("ON AIR — BREAKING NEWS")
+        self.breaking_start_btn.setObjectName("primary")
+        self.breaking_start_btn.clicked.connect(self.start_breaking_news)
+        self.breaking_end_btn = QPushButton("END BREAKING NEWS / RESUME TICKER")
+        self.breaking_end_btn.clicked.connect(self.end_breaking_news)
+        breaking_actions.addWidget(self.breaking_start_btn)
+        breaking_actions.addWidget(self.breaking_end_btn)
+        breaking_form.addRow("Operator control", breaking_actions)
+        self.breaking_status = QLabel("STATUS: NORMAL TICKER")
+        self.breaking_status.setObjectName("muted")
+        breaking_form.addRow("On-air status", self.breaking_status)
+        design.addWidget(breaking_box)
+
         status_hint = QLabel("Choose LIVE, REPLAY or RECORDED. You can display editable text or an imported graphic.")
         status_hint.setObjectName("muted")
         status_hint.setWordWrap(True)
@@ -463,6 +502,13 @@ class TickerWindow(QMainWindow):
 
         self.logo_path = self.settings.value("ticker/logo_path", None) or None
         self.status_image_path = self.settings.value("ticker/status_image_path", None) or None
+        self.breaking_sound_path = self.settings.value("ticker/breaking_sound_path", None) or None
+        self.breaking_text.setText(self.settings.value("ticker/breaking_text", ""))
+        self.breaking_sound_enabled.setChecked(self.settings.value("ticker/breaking_sound_enabled", True, type=bool))
+        self.breaking_active = False
+        if self.breaking_sound_path and not os.path.isfile(self.breaking_sound_path):
+            self.breaking_sound_path = None
+        self.breaking_sound_label.setText(os.path.basename(self.breaking_sound_path) if self.breaking_sound_path else "No alert sound selected")
         if self.logo_path and not os.path.isfile(self.logo_path):
             self.logo_path = None
         if self.status_image_path and not os.path.isfile(self.status_image_path):
@@ -494,6 +540,9 @@ class TickerWindow(QMainWindow):
         self.settings.setValue("ticker/status_mode", self.status_mode.currentData())
         self.settings.setValue("ticker/status_image_path", self.status_image_path or "")
         self.settings.setValue("ticker/status_image_height", self.status_box_size.value())
+        self.settings.setValue("ticker/breaking_text", self.breaking_text.text())
+        self.settings.setValue("ticker/breaking_sound_path", self.breaking_sound_path or "")
+        self.settings.setValue("ticker/breaking_sound_enabled", self.breaking_sound_enabled.isChecked())
         self.settings.setValue("lower_third/enabled", self.lower_enabled.isChecked())
         self.settings.setValue("lower_third/name", self.lower_name.text())
         self.settings.setValue("lower_third/title", self.lower_title.text())
@@ -513,6 +562,35 @@ class TickerWindow(QMainWindow):
             self.status_text.setText(self.status_value.currentData() or "LIVE")
         self.publish_state()
 
+    def choose_breaking_sound(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select breaking-news alert sound", "",
+            "Audio files (*.wav *.mp3 *.ogg *.m4a);;All files (*.*)"
+        )
+        if path:
+            self.breaking_sound_path = path
+            self.breaking_sound_label.setText(os.path.basename(path))
+            self.publish_state()
+
+    def clear_breaking_sound(self):
+        self.breaking_sound_path = None
+        self.breaking_sound_label.setText("No alert sound selected")
+        self.publish_state()
+
+    def start_breaking_news(self):
+        if not self.breaking_text.text().strip():
+            QMessageBox.information(self, "Breaking news", "Enter the breaking-news headline first.")
+            return
+        self.breaking_active = True
+        self.breaking_status.setText("STATUS: BREAKING NEWS ON AIR — awaiting operator command")
+        self.breaking_status.setStyleSheet("color:#ff626c;font-weight:800")
+        self.publish_state()
+
+    def end_breaking_news(self):
+        self.breaking_active = False
+        self.breaking_status.setText("STATUS: NORMAL TICKER")
+        self.breaking_status.setStyleSheet("color:#9ba1ac")
+        self.publish_state()
     def current_headlines(self):
         return [self.headlines.item(i).text() for i in range(self.headlines.count())]
 
@@ -542,6 +620,10 @@ class TickerWindow(QMainWindow):
             status_mode=self.status_mode.currentData(),
             status_image=self.status_image_path,
             status_image_height=self.status_box_size.value(),
+            breaking_news_active=self.breaking_active,
+            breaking_news_text=self.breaking_text.text().strip(),
+            breaking_sound=self.breaking_sound_path,
+            breaking_sound_enabled=self.breaking_sound_enabled.isChecked(),
             lower_third_enabled=self.lower_enabled.isChecked(),
             lower_third_name=self.lower_name.text().strip(),
             lower_third_title=self.lower_title.text().strip(),
