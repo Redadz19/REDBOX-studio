@@ -94,7 +94,7 @@ class TickerControlWindow(QMainWindow):
         self.logo_height = QSpinBox(); self.logo_height.setRange(1, 1080)
         self.logo_x.setSuffix(" px"); self.logo_y.setSuffix(" px")
         self.logo_width.setSuffix(" px"); self.logo_height.setSuffix(" px")
-        for label, field, key, default in (("Logo X",self.logo_x,"ticker/logo_x",24),("Logo Y",self.logo_y,"ticker/logo_y",24),("Logo width",self.logo_width,"ticker/logo_width",180),("Logo height",self.logo_height,"ticker/logo_height",110)):
+        for label, field, key, default in (("Logo X",self.logo_x,"ticker/logo_x",1716),("Logo Y",self.logo_y,"ticker/logo_y",24),("Logo width",self.logo_width,"ticker/logo_width",180),("Logo height",self.logo_height,"ticker/logo_height",110)):
             field.setValue(int(self.settings.value(key, default)))
             field.valueChanged.connect(self.publish)
             brand_form.addRow(label, field)
