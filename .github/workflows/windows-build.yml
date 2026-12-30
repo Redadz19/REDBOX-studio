@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'app/**'
+      - 'tests/**'
       - 'requirements.txt'
       - '.github/workflows/windows-build.yml'
 jobs:
