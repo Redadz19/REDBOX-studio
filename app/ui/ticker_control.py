@@ -88,20 +88,38 @@ class TickerControlWindow(QMainWindow):
             self.logo_position.addItem(label, value)
         self.logo_position.currentIndexChanged.connect(self.publish)
         brand_form.addRow("Logo position", self.logo_position)
-        self.logo_separator = QCheckBox("Use channel logo as headline separator")
-        self.logo_separator.toggled.connect(self.publish)
-        brand_form.addRow("Headline separator", self.logo_separator)
-        self.separator_text = QLineEdit("◆")
-        self.separator_text.textChanged.connect(self.publish)
-        brand_form.addRow("Text / symbol separator", self.separator_text)
+        self.logo_x = QSpinBox(); self.logo_x.setRange(-1920, 7680)
+        self.logo_y = QSpinBox(); self.logo_y.setRange(-1080, 4320)
+        self.logo_width = QSpinBox(); self.logo_width.setRange(1, 1920)
+        self.logo_height = QSpinBox(); self.logo_height.setRange(1, 1080)
+        self.logo_x.setSuffix(" px"); self.logo_y.setSuffix(" px")
+        self.logo_width.setSuffix(" px"); self.logo_height.setSuffix(" px")
+        for label, field, key, default in (("Logo X",self.logo_x,"ticker/logo_x",24),("Logo Y",self.logo_y,"ticker/logo_y",24),("Logo width",self.logo_width,"ticker/logo_width",180),("Logo height",self.logo_height,"ticker/logo_height",110)):
+            field.setValue(int(self.settings.value(key, default)))
+            field.valueChanged.connect(self.publish)
+            brand_form.addRow(label, field)
+        separator_row = QHBoxLayout()
+        self.separator_label = QLabel("No separator image selected")
+        self.separator_path = self.settings.value("ticker/separator_image", None) or None
+        choose_separator = QPushButton("SELECT SEPARATOR IMAGE")
+        clear_separator = QPushButton("CLEAR")
+        choose_separator.clicked.connect(self.choose_separator_image)
+        clear_separator.clicked.connect(self.clear_separator_image)
+        separator_row.addWidget(choose_separator); separator_row.addWidget(clear_separator); separator_row.addWidget(self.separator_label,1)
+        brand_form.addRow("Independent separator image", separator_row)
         self.separator_size = QSpinBox()
-        self.separator_size.setRange(12, 100)
-        self.separator_size.setValue(34)
+        self.separator_size.setRange(12, 200); self.separator_size.setValue(int(self.settings.value("ticker/separator_logo_size",34)))
         self.separator_size.valueChanged.connect(self.publish)
-        brand_form.addRow("Separator logo size", self.separator_size)
-        for field in (self.logo_position, self.separator_text, self.separator_size):
-            field.setMinimumHeight(38)
-        brand.setMinimumHeight(190)
+        brand_form.addRow("Separator image size", self.separator_size)
+        self.separator_text = QLineEdit(self.settings.value("ticker/separator_text", "◆"))
+        self.separator_text.textChanged.connect(self.publish)
+        brand_form.addRow("Text fallback separator", self.separator_text)
+        self.logo_separator = QCheckBox("Use separator image between headlines")
+        self.logo_separator.setChecked(bool(self.separator_path))
+        self.logo_separator.toggled.connect(self.publish)
+        brand_form.addRow("Image separator", self.logo_separator)
+        for field in (self.logo_position, self.separator_text, self.separator_size, self.logo_x, self.logo_y, self.logo_width, self.logo_height): field.setMinimumHeight(38)
+        brand.setMinimumHeight(300)
         content_layout.addWidget(brand)
 
         playlist = QGroupBox("NEWS PLAYLIST")
@@ -215,7 +233,11 @@ class TickerControlWindow(QMainWindow):
             self.sound_path = None
         pos = self.settings.value("ticker/logo_position", "top-right")
         self.logo_position.setCurrentIndex(max(0, self.logo_position.findData(pos)))
-        self.logo_separator.setChecked(self.settings.value("ticker/logo_separator", False, type=bool))
+        self.logo_separator.setChecked(self.settings.value("ticker/logo_separator", bool(self.separator_path), type=bool))
+        if self.separator_path and not os.path.isfile(self.separator_path): self.separator_path = None
+        self.separator_label.setText(os.path.basename(self.separator_path) if self.separator_path else "No separator image selected")
+        self.logo_x.setValue(int(self.settings.value("ticker/logo_x",24))); self.logo_y.setValue(int(self.settings.value("ticker/logo_y",24)))
+        self.logo_width.setValue(int(self.settings.value("ticker/logo_width",180))); self.logo_height.setValue(int(self.settings.value("ticker/logo_height",110)))
         self.separator_text.setText(self.settings.value("ticker/separator_text", "◆"))
         self.separator_size.setValue(int(self.settings.value("ticker/separator_logo_size", 34)))
         self.breaking_text.setText(self.settings.value("ticker/breaking_text", ""))
@@ -230,6 +252,8 @@ class TickerControlWindow(QMainWindow):
             direction=self.direction.currentData(),
             logo=self.logo_path,
             logo_position=self.logo_position.currentData(),
+            logo_x=self.logo_x.value(), logo_y=self.logo_y.value(), logo_width=self.logo_width.value(), logo_height=self.logo_height.value(),
+            separator_image=self.separator_path,
             logo_separator=self.logo_separator.isChecked(),
             separator_text=self.separator_text.text() or "◆",
             separator_logo_size=self.separator_size.value(),
@@ -242,6 +266,9 @@ class TickerControlWindow(QMainWindow):
         self.settings.setValue("ticker/direction", self.direction.currentData())
         self.settings.setValue("ticker/logo", self.logo_path or "")
         self.settings.setValue("ticker/logo_position", self.logo_position.currentData())
+        self.settings.setValue("ticker/logo_x", self.logo_x.value()); self.settings.setValue("ticker/logo_y", self.logo_y.value())
+        self.settings.setValue("ticker/logo_width", self.logo_width.value()); self.settings.setValue("ticker/logo_height", self.logo_height.value())
+        self.settings.setValue("ticker/separator_image", self.separator_path or "")
         self.settings.setValue("ticker/logo_separator", self.logo_separator.isChecked())
         self.settings.setValue("ticker/separator_text", self.separator_text.text())
         self.settings.setValue("ticker/separator_logo_size", self.separator_size.value())
@@ -260,6 +287,20 @@ class TickerControlWindow(QMainWindow):
     def clear_logo(self):
         self.logo_path = None
         self.logo_label.setText("No logo selected")
+        self.publish()
+
+    def choose_separator_image(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select independent headline separator image", "", "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+        if path:
+            self.separator_path = path
+            self.separator_label.setText(os.path.basename(path))
+            self.logo_separator.setChecked(True)
+            self.publish()
+
+    def clear_separator_image(self):
+        self.separator_path = None
+        self.separator_label.setText("No separator image selected")
+        self.logo_separator.setChecked(False)
         self.publish()
 
     def choose_sound(self):
