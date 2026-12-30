@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QListWidget, QLineEdit, QFileDialog, QMessageBox, QInputDialog,
     QGroupBox, QFormLayout, QComboBox, QSpinBox, QCheckBox, QSlider,
-    QColorDialog
+    QColorDialog, QScrollArea, QFrame
 )
 from PySide6.QtGui import QColor
 
@@ -40,6 +40,17 @@ class TickerControlWindow(QMainWindow):
         header.addWidget(self.obs_label)
         layout.addLayout(header)
 
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 4, 0, 4)
+        content_layout.setSpacing(12)
+        scroll.setWidget(content)
+        layout.addWidget(scroll, 1)
+
         connection = QGroupBox("OBS CONNECTION")
         form = QFormLayout(connection)
         self.host = QLineEdit(self.settings.value("obs/host", "127.0.0.1"))
@@ -55,7 +66,8 @@ class TickerControlWindow(QMainWindow):
         row.addWidget(self.password, 2)
         row.addWidget(connect)
         form.addRow("Host / Port / Password", row)
-        layout.addWidget(connection)
+        connection.setMinimumHeight(92)
+        content_layout.addWidget(connection)
 
         brand = QGroupBox("CHANNEL BRANDING")
         brand_form = QFormLayout(brand)
@@ -87,7 +99,10 @@ class TickerControlWindow(QMainWindow):
         self.separator_size.setValue(34)
         self.separator_size.valueChanged.connect(self.publish)
         brand_form.addRow("Separator logo size", self.separator_size)
-        layout.addWidget(brand)
+        for field in (self.logo_position, self.separator_text, self.separator_size):
+            field.setMinimumHeight(38)
+        brand.setMinimumHeight(190)
+        content_layout.addWidget(brand)
 
         playlist = QGroupBox("NEWS PLAYLIST")
         pl = QVBoxLayout(playlist)
@@ -102,7 +117,8 @@ class TickerControlWindow(QMainWindow):
             b.clicked.connect(callback)
             actions.addWidget(b)
         pl.addLayout(actions)
-        layout.addWidget(playlist, 1)
+        playlist.setMinimumHeight(155)
+        content_layout.addWidget(playlist)
 
         ticker = QGroupBox("TICKER PLAYBACK")
         tf = QFormLayout(ticker)
@@ -121,7 +137,10 @@ class TickerControlWindow(QMainWindow):
         self.direction.setCurrentIndex(max(0, direction))
         self.direction.currentIndexChanged.connect(self.publish)
         tf.addRow("Scroll direction", self.direction)
-        layout.addWidget(ticker)
+        for field in (self.label_text, self.direction):
+            field.setMinimumHeight(38)
+        ticker.setMinimumHeight(160)
+        content_layout.addWidget(ticker)
 
         breaking = QGroupBox("BREAKING NEWS — PRIORITY OVERRIDE")
         bf = QFormLayout(breaking)
@@ -155,7 +174,13 @@ class TickerControlWindow(QMainWindow):
         self.breaking_status = QLabel("NORMAL TICKER")
         self.breaking_status.setStyleSheet("color:#51d18a;font-weight:800")
         bf.addRow("Current state", self.breaking_status)
-        layout.addWidget(breaking)
+        self.breaking_text.setMinimumHeight(38)
+        self.sound_label.setMinimumWidth(100)
+        self.sound_label.setToolTip("Selected alert sound file")
+        for button in (sound_btn, clear_sound, self.start_breaking, self.stop_breaking):
+            button.setMinimumHeight(38)
+        breaking.setMinimumHeight(205)
+        content_layout.addWidget(breaking)
 
         footer = QHBoxLayout()
         self.advanced = QPushButton("OPEN ADVANCED GRAPHICS / LOWER THIRD")
