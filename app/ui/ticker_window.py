@@ -53,7 +53,7 @@ PRESETS = {
 class TickerWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("REDBOX studio — News Ticker Designer")
+        self.setWindowTitle("REDBOX studio — Advanced Graphics / Lower Third")
         self.resize(1440, 960)
         self.setMinimumSize(1180, 820)
         self.obs = ObsController()
@@ -76,7 +76,7 @@ class TickerWindow(QMainWindow):
         header = QHBoxLayout()
         brand = QLabel("REDBOX")
         brand.setObjectName("brand")
-        subtitle = QLabel("NEWS TICKER DESIGNER  /  LOWER THIRD")
+        subtitle = QLabel("ADVANCED GRAPHICS  /  LOWER THIRD DESIGNER")
         subtitle.setObjectName("muted")
         header.addWidget(brand)
         header.addWidget(subtitle)
@@ -434,6 +434,28 @@ class TickerWindow(QMainWindow):
         actions.addWidget(copy_btn)
         pl.addLayout(actions)
         layout.addWidget(preview)
+
+        # This window owns ticker playback and branding. Keep the advanced
+        # graphics window focused on lower-thirds and other non-ticker graphics.
+        conn.hide()
+        headlines_box.hide()
+        preview.hide()
+        for field in (
+            self.preset, self.label_text, self.font_family, self.font_size,
+            self.bold_text, self.direction, self.speed, self.height,
+            self.logo_position, self.logo_separator, self.separator_logo_size,
+        ):
+            label = form.labelForField(field)
+            if label:
+                label.hide()
+            field.hide()
+        # Text direction and numeral style are shared typography options for
+        # lower-thirds, so move them into that editor before hiding ticker design.
+        lower_form.addRow("Text direction", self.lower_text_direction)
+        lower_form.addRow("Digit display", self.number_style)
+        for widget in (colors_row, logo_row, logo_position_row, self.logo_label,
+                       separator_size_row, status_box, breaking_box, status_hint):
+            widget.hide()
 
         self.refresh_timer = QTimer(self)
         self.refresh_timer.setInterval(500)
