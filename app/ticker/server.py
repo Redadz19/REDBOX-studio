@@ -27,6 +27,7 @@ class TickerServer:
             "lower_third_title": "", "lower_third_kicker": "",
             "lower_third_portrait": None, "lower_third_position": "bottom-left",
             "lower_third_template": "guest", "lower_third_animation": "slide",
+            "lower_third_text_direction": "auto", "number_style": "latn",
         }
         self.httpd = None
         self.thread = None
@@ -111,7 +112,7 @@ OVERLAY_HTML = r"""<!doctype html>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
-body{font-family:Arial,"Segoe UI",sans-serif}
+body{font-family:Arial,"Segoe UI",sans-serif;unicode-bidi:plaintext}
 #bar{position:absolute;left:0;right:0;bottom:0;height:76px;background:#171a20;color:#fff;display:flex;align-items:stretch;overflow:hidden;border-top:3px solid #e32636}
 #cornerLogo{display:none;position:absolute;z-index:20;width:180px;height:110px;align-items:center;justify-content:center;padding:8px;pointer-events:none}
 #cornerLogo img{max-width:100%;max-height:100%;object-fit:contain}
@@ -164,6 +165,8 @@ function render(s){
  const lowerTitle=document.getElementById('lowerThirdTitle');
  const lowerKicker=document.getElementById('lowerThirdKicker');
  const lowerPortrait=document.getElementById('lowerThirdPortrait');
+ const textDirection=s.lower_third_text_direction||'auto';
+ [lowerName,lowerTitle,lowerKicker].forEach(el=>{el.dir=textDirection;el.style.unicodeBidi='plaintext';el.style.textAlign=textDirection==='rtl'?'right':(textDirection==='ltr'?'left':'start')});
  lowerName.textContent=s.lower_third_name||'';
  lowerTitle.textContent=s.lower_third_title||'';
  lowerKicker.textContent=s.lower_third_kicker||'';
@@ -188,6 +191,7 @@ function render(s){
  label.style.background=s.accent||'#e32636';
  label.style.color=s.text_color||'#fff';
  label.textContent=s.label_text||'';
+ label.dir='auto';label.style.unicodeBidi='plaintext';
  label.style.display=s.label_text?'flex':'none';
  label.style.fontFamily=s.font_family||'Arial';
  label.style.fontSize=Math.max(12,Math.round((s.font_size||30)*.62))+'px';
@@ -215,6 +219,7 @@ function render(s){
  }else{
    status.dataset.path='';
    status.textContent=s.status_text||s.status_value||'LIVE';
+   status.dir='auto';status.style.unicodeBidi='plaintext';
    status.style.padding='0 18px';
  }
  const headlines=(s.headlines||[]).filter(Boolean);
@@ -233,7 +238,7 @@ function render(s){
    }
  };
  for(let repeat=0;repeat<4;repeat++)source.forEach((t,index)=>{
-   const span=document.createElement('span');span.className='item';span.textContent=t;span.dir='auto';track.appendChild(span);
+   const span=document.createElement('span');span.className='item';span.textContent=t;span.dir='auto';span.style.unicodeBidi='plaintext';track.appendChild(span);
    appendSeparator();
  });
  track.style.fontFamily=s.font_family||'Arial';
