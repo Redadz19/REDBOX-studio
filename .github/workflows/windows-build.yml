@@ -21,6 +21,8 @@ jobs:
           pip install -r requirements.txt pyinstaller
       - name: Validate Python source
         run: python -m compileall -q app
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
       - name: Package application
         run: pyinstaller --noconfirm --clean --windowed --name "REDBOX-studio" app/main.py
       - uses: actions/upload-artifact@v4
