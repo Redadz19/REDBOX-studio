@@ -156,6 +156,12 @@ body{font-family:Arial,"Segoe UI",sans-serif;unicode-bidi:plaintext}
 <div id="bar"><div id="label">LATEST NEWS</div><div id="status"></div><div id="viewport"><div id="track"></div></div></div>
 <script>
 let lastSignature="";
+function formatDigits(value,style){
+ const text=String(value??'');
+ if(style==='arab')return text.replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+ if(style==='arabext')return text.replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+ return text;
+}
 function render(s){
  const bar=document.getElementById('bar'),track=document.getElementById('track');
  const cornerLogo=document.getElementById('cornerLogo'),cornerLogoImage=document.getElementById('cornerLogoImage');
@@ -167,9 +173,9 @@ function render(s){
  const lowerPortrait=document.getElementById('lowerThirdPortrait');
  const textDirection=s.lower_third_text_direction||'auto';
  [lowerName,lowerTitle,lowerKicker].forEach(el=>{el.dir=textDirection;el.style.unicodeBidi='plaintext';el.style.textAlign=textDirection==='rtl'?'right':(textDirection==='ltr'?'left':'start')});
- lowerName.textContent=s.lower_third_name||'';
- lowerTitle.textContent=s.lower_third_title||'';
- lowerKicker.textContent=s.lower_third_kicker||'';
+ lowerName.textContent=formatDigits(s.lower_third_name||'',s.number_style);
+ lowerTitle.textContent=formatDigits(s.lower_third_title||'',s.number_style);
+ lowerKicker.textContent=formatDigits(s.lower_third_kicker||'',s.number_style);
  lowerTitle.style.display=s.lower_third_title?'block':'none';
  lowerKicker.style.display=s.lower_third_kicker?'block':'none';
  if(s.lower_third_portrait){
@@ -190,7 +196,7 @@ function render(s){
  bar.style.borderTopColor=s.accent||'#e32636';
  label.style.background=s.accent||'#e32636';
  label.style.color=s.text_color||'#fff';
- label.textContent=s.label_text||'';
+ label.textContent=formatDigits(s.label_text||'',s.number_style);
  label.dir='auto';label.style.unicodeBidi='plaintext';
  label.style.display=s.label_text?'flex':'none';
  label.style.fontFamily=s.font_family||'Arial';
@@ -218,7 +224,7 @@ function render(s){
    const statusImage=status.querySelector('img');if(statusImage)statusImage.style.height=Math.max(20,Number(s.status_image_height)||54)+'px';
  }else{
    status.dataset.path='';
-   status.textContent=s.status_text||s.status_value||'LIVE';
+   status.textContent=formatDigits(s.status_text||s.status_value||'LIVE',s.number_style);
    status.dir='auto';status.style.unicodeBidi='plaintext';
    status.style.padding='0 18px';
  }
@@ -238,7 +244,7 @@ function render(s){
    }
  };
  for(let repeat=0;repeat<4;repeat++)source.forEach((t,index)=>{
-   const span=document.createElement('span');span.className='item';span.textContent=t;span.dir='auto';span.style.unicodeBidi='plaintext';track.appendChild(span);
+   const span=document.createElement('span');span.className='item';span.textContent=formatDigits(t,s.number_style);span.dir='auto';span.style.unicodeBidi='plaintext';track.appendChild(span);
    appendSeparator();
  });
  track.style.fontFamily=s.font_family||'Arial';
