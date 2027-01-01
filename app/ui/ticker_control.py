@@ -71,6 +71,10 @@ class TickerControlWindow(QMainWindow):
 
         brand = QGroupBox("CHANNEL BRANDING")
         brand_form = QFormLayout(brand)
+        brand_form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        brand_form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        brand_form.setHorizontalSpacing(16)
+        brand_form.setVerticalSpacing(10)
         logo_row = QHBoxLayout()
         self.logo_label = QLabel("No logo selected")
         self.logo_label.setObjectName("muted")
@@ -118,14 +122,27 @@ class TickerControlWindow(QMainWindow):
         self.logo_separator.setChecked(bool(self.separator_path))
         self.logo_separator.toggled.connect(self.publish)
         brand_form.addRow("Image separator", self.logo_separator)
-        for field in (self.logo_position, self.separator_text, self.separator_size, self.logo_x, self.logo_y, self.logo_width, self.logo_height): field.setMinimumHeight(38)
-        brand.setMinimumHeight(300)
+        for field in (self.logo_position, self.separator_text, self.separator_size, self.logo_x, self.logo_y, self.logo_width, self.logo_height):
+            field.setMinimumHeight(34)
+            field.setSizePolicy(field.sizePolicy().horizontalPolicy(), field.sizePolicy().verticalPolicy())
+        for button in (choose, clear, choose_separator, clear_separator):
+            button.setMinimumHeight(34)
+        self.logo_label.setMinimumWidth(150)
+        self.separator_label.setMinimumWidth(150)
+        self.logo_label.setWordWrap(True)
+        self.separator_label.setWordWrap(True)
+        brand.setMinimumHeight(430)
         content_layout.addWidget(brand)
 
         playlist = QGroupBox("NEWS PLAYLIST")
         pl = QVBoxLayout(playlist)
         self.headlines = QListWidget()
         self.headlines.setAlternatingRowColors(True)
+        self.headlines.setMinimumHeight(150)
+        self.headlines.setWordWrap(True)
+        self.headlines.setUniformItemSizes(False)
+        pl.setContentsMargins(12, 18, 12, 12)
+        pl.setSpacing(10)
         pl.addWidget(self.headlines, 1)
         actions = QHBoxLayout()
         for label, callback in (("+ ADD", self.add_headline), ("EDIT", self.edit_headline),
@@ -135,11 +152,14 @@ class TickerControlWindow(QMainWindow):
             b.clicked.connect(callback)
             actions.addWidget(b)
         pl.addLayout(actions)
-        playlist.setMinimumHeight(155)
+        playlist.setMinimumHeight(235)
         content_layout.addWidget(playlist)
 
         ticker = QGroupBox("TICKER PLAYBACK")
         tf = QFormLayout(ticker)
+        tf.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        tf.setVerticalSpacing(9)
+        tf.setHorizontalSpacing(16)
         self.label_text = QLineEdit(self.settings.value("ticker/label_text", "LATEST NEWS"))
         self.label_text.textChanged.connect(self.publish)
         tf.addRow("Ticker label", self.label_text)
@@ -162,6 +182,9 @@ class TickerControlWindow(QMainWindow):
 
         breaking = QGroupBox("BREAKING NEWS — PRIORITY OVERRIDE")
         bf = QFormLayout(breaking)
+        bf.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        bf.setVerticalSpacing(9)
+        bf.setHorizontalSpacing(16)
         self.breaking_text = QLineEdit()
         self.breaking_text.setPlaceholderText("Enter the breaking news headline")
         bf.addRow("Breaking headline", self.breaking_text)
@@ -197,7 +220,7 @@ class TickerControlWindow(QMainWindow):
         self.sound_label.setToolTip("Selected alert sound file")
         for button in (sound_btn, clear_sound, self.start_breaking, self.stop_breaking):
             button.setMinimumHeight(38)
-        breaking.setMinimumHeight(205)
+        breaking.setMinimumHeight(270)
         content_layout.addWidget(breaking)
 
         footer = QHBoxLayout()
@@ -236,7 +259,19 @@ class TickerControlWindow(QMainWindow):
         self.logo_separator.setChecked(self.settings.value("ticker/logo_separator", bool(self.separator_path), type=bool))
         if self.separator_path and not os.path.isfile(self.separator_path): self.separator_path = None
         self.separator_label.setText(os.path.basename(self.separator_path) if self.separator_path else "No separator image selected")
-        self.logo_x.setValue(int(self.settings.value("ticker/logo_x",24))); self.logo_y.setValue(int(self.settings.value("ticker/logo_y",24)))
+        # One-time migration from the original 24,24 default to the approved
+        # top-right 1920x1080 default. Preserve coordinates after migration.
+        if not self.settings.value("ticker/logo_coordinates_v2", False, type=bool):
+            old_x = int(self.settings.value("ticker/logo_x", 24))
+            old_y = int(self.settings.value("ticker/logo_y", 24))
+            old_pos = self.settings.value("ticker/logo_position", "top-left")
+            if old_x == 24 and old_y == 24 and old_pos == "top-left":
+                self.logo_x.setValue(1716)
+                self.logo_y.setValue(24)
+                self.logo_position.setCurrentIndex(max(0, self.logo_position.findData("top-right")))
+            self.settings.setValue("ticker/logo_coordinates_v2", True)
+        self.logo_x.setValue(int(self.settings.value("ticker/logo_x", self.logo_x.value())))
+        self.logo_y.setValue(int(self.settings.value("ticker/logo_y", self.logo_y.value())))
         self.logo_width.setValue(int(self.settings.value("ticker/logo_width",180))); self.logo_height.setValue(int(self.settings.value("ticker/logo_height",110)))
         self.separator_text.setText(self.settings.value("ticker/separator_text", "◆"))
         self.separator_size.setValue(int(self.settings.value("ticker/separator_logo_size", 34)))
